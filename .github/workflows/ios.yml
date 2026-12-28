@@ -1,14 +1,18 @@
 name: IPA de iOS
 on:
   workflow_dispatch:   # solo a mano
+    inputs:
+      maquina:
+        description: Tipo de Mac
+        default: macos-15
 permissions:
   contents: write
 concurrency:
-  group: ipa
+  group: ipa-${{ inputs.maquina }}
   cancel-in-progress: true
 jobs:
   ipa:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.maquina }}
     timeout-minutes: 60
     env:
       V: 4.5.1

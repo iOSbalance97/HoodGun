@@ -137,7 +137,7 @@ func dibuja_mapa() -> void:
 	draw_circle(Vector2(size.x-46,40),24,Color(1,1,1,.2)); txt(Vector2(size.x-76,47),"X",20,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,60); draw_circle(Vector2(size.x-46,size.y-126),24,Color(1,1,1,.2)); txt(Vector2(size.x-76,size.y-118),"+",26,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,60); draw_circle(Vector2(size.x-46,size.y-50),24,Color(1,1,1,.2)); txt(Vector2(size.x-76,size.y-42),"-",26,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,60)
 	txt(Vector2(0,size.y-14),"Toca el mapa para marcar destino  ·  © OpenStreetMap  ·  © Dirección General del Catastro",13,Color(.75,.75,.75),HORIZONTAL_ALIGNMENT_CENTER,size.x)
 func dibuja_menu() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color(.02,.02,.04,.78)); txt(Vector2(0,66),"PAUSA",42,AM,HORIZONTAL_ALIGNMENT_CENTER,size.x); ops.clear()
+	draw_rect(Rect2(Vector2.ZERO,size),Color(.02,.02,.04,.78)); txt(Vector2(0,66),"PAUSA",42,AM,HORIZONTAL_ALIGNMENT_CENTER,size.x); txt(Vector2(0,size.y-14),"Barrio real: %s   ·   %d fps"%[Engine.get_meta("barrio","—"),Engine.get_frames_per_second()],16,Color(1,1,1,.75),HORIZONTAL_ALIGNMENT_CENTER,size.x); ops.clear()
 	var l:=[["seguir","Seguir jugando"],["calidad","Calidad: "+["Baja","Media","Alta"][juego.calidad]],["hora","Adelantar 3 horas"],["lluvia","Suelo mojado: "+("sí" if juego.moj_q>.5 else "no")],["reflejos","Reflejos planares: "+("sí" if juego.refl_on else "no")],["pend","Marcar fachadas sin foto: "+("sí" if juego.pend_on else "no")],["ir0","Ir al metro Villa de Vallecas"],["ir1","Ir a Santa Eugenia"],["ir2","Ir al Ensanche"]]
 	for i in l.size():
 		var r:=Rect2(size.x*.5-(400 if i%2==0 and i<8 else (-10 if i<8 else 195)),92+(i/2)*76,390,62); if i==8: r.position.x=size.x*.5-195

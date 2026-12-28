@@ -2,3 +2,4 @@
 *.uid
 __pycache__/
 android/
+fotos/

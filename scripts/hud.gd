@@ -2,7 +2,7 @@ class_name Hud extends Control
 var juego; var red: Red; var f: Font; var dedos:={}; var palo:=Vector2.ZERO; var palo0:=Vector2.ZERO; var bot:={}; var msj:=""; var msj_t:=0.0; var calle:=""; var barrio:=""; var calle_t:=0.0; var mapa:=false; var menu:=false; var mz:=.35; var mc:=Vector2.ZERO; var mando:=false; var gran:=""; var arr:=0.0; var rep:=0.0; var cache:=[]; var cpos:=Vector2(1e9,0); var ops:=[]
 const AM:=Color(1,.78,.25)
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter=MOUSE_FILTER_STOP; f=ThemeDB.fallback_font
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter=MOUSE_FILTER_IGNORE; f=ThemeDB.fallback_font
 func aviso(s: String, t:=3.0) -> void: msj=s; msj_t=t
 func _process(dt: float) -> void:
 	msj_t-=dt; calle_t-=dt; rep-=dt
@@ -27,7 +27,8 @@ func botones() -> void:
 		bot.ataca=[Vector2(R-66,B-84),54,"FUEGO" if juego.jug.arma else "GOLPE"]; bot.salta=[Vector2(R-186,B-52),40,"SALTO"]; bot.corre=[Vector2(R-176,B-150),36,"CORRER"]; bot.arma=[Vector2(R-60,B-204),34,"ARMA"]
 		if juego.jug.arma: bot.apunta=[Vector2(R-266,B-98),34,"APUNTA"]
 		if juego.hay_coche: bot.coche=[Vector2(R-150,B-240),38,"SUBIR"]
-func _gui_input(e: InputEvent) -> void:
+func _input(e: InputEvent) -> void:
+	if juego==null or not juego.listo: return
 	if e is InputEventScreenTouch:
 		mando=false
 		if e.pressed:
@@ -51,7 +52,9 @@ func _gui_input(e: InputEvent) -> void:
 			elif b!="cam": juego.pulsa(b,false)
 	elif e is InputEventScreenDrag and dedos.has(e.index):
 		var b=dedos[e.index]
-		if b is Array: mc-=e.relative/mz; if e.position.distance_to(b[1])>12: b[1]=Vector2(-999,0)
+		if b is Array:
+			mc-=e.relative/mz
+			if e.position.distance_to(b[1])>12: b[1]=Vector2(-999,0)
 		elif b=="palo": palo=((e.position-palo0)/62.0).limit_length(1)
 		elif b=="cam" or b=="ataca" or b=="apunta": juego.mira(e.relative*.0052)
 func toca_menu(p: Vector2) -> void:

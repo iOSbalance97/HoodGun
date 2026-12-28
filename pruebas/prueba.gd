@@ -13,6 +13,7 @@ func _ready() -> void:
 	while not juego.listo: await get_tree().process_frame
 	print("LISTO en ",Time.get_ticks_msec()/1000.0)
 	if modo=="fotos": await fotos()
+	elif modo=="tactil": await tactil(); await tactil_coche(); await tactil_mapa()
 	elif modo=="apunta": await apunta()
 	elif modo=="patrulla": await patrulla()
 	else: await juega()
@@ -54,3 +55,27 @@ func apunta() -> void:
 	juego.hora=12; juego.jug.arma=true; juego.guion={apunta=true}; juego.cam_y=.4; juego.cam_x=-.05; await espera(1.5); await foto("a1")
 	juego.jug.cuerpo.rotation.y=juego.cam_y; juego.guion={}; juego.jug.arma=false; var a: Array=juego.ciudad.aparcado(juego.foco(),200); juego.jug.global_position=a[3].origin+Vector3(0,.5,0)+a[3].basis.x*1.7; await espera(.3); juego.subir_bajar(); juego.guion={gas=1.0}; await espera(.8); await foto("a2")
 	juego.hud.mapa=true; juego.hud.mc=Vector2(700,400); juego.hud.mz=.11; juego.destino(Vector2(1700,1500)); await foto("a3"); juego.hud.mapa=false; juego.hud.menu=true; await foto("a4")
+func dedo(i: int, p: Vector2, si: bool) -> void:
+	var e:=InputEventScreenTouch.new(); e.index=i; e.position=get_viewport().get_screen_transform()*p; e.pressed=si; Input.parse_input_event(e)
+func arrastra(i: int, a: Vector2, b: Vector2) -> void:
+	var t:=get_viewport().get_screen_transform(); var e:=InputEventScreenDrag.new(); e.index=i; e.position=t*b; e.relative=t.basis_xform(b-a); Input.parse_input_event(e)
+func tactil() -> void:
+	var s: Vector2=juego.hud.size; print("hud ",s," ventana ",DisplayServer.window_get_size()," mandos ",Input.get_connected_joypads())
+	var p0: Vector3=juego.foco(); var y0: float=juego.cam_y; var a:=Vector2(130,s.y-110)
+	dedo(0,a,true); await espera(.1); arrastra(0,a,a+Vector2(0,-60)); await espera(1.5)
+	print("palo ",juego.hud.palo," dedos ",juego.hud.dedos," mov ",juego.ent.mov," anda ",p0.distance_to(juego.foco()))
+	var c:=Vector2(s.x*.6,s.y*.4); dedo(1,c,true); await espera(.1); arrastra(1,c,c+Vector2(80,0)); await espera(.2)
+	print("camara ",y0," -> ",juego.cam_y," dedos ",juego.hud.dedos); p0=juego.foco(); await espera(.8); print("a la vez anda ",p0.distance_to(juego.foco()))
+	dedo(1,c,false); dedo(0,a,false); await espera(.6); p0=juego.foco(); await espera(.5); print("suelta ",juego.hud.palo," quieto ",p0.distance_to(juego.foco()))
+	juego.hud.botones(); var b: Vector2=juego.hud.bot.arma[0]; dedo(2,b,true); await espera(.1); dedo(2,b,false); await espera(.1); print("arma ",juego.jug.arma)
+	b=juego.hud.bot.pausa[0]; dedo(2,b,true); await espera(.1); dedo(2,b,false); await espera(.2); print("menu ",juego.hud.menu," pausado ",get_tree().paused)
+	b=juego.hud.ops[0][0].get_center() if juego.hud.ops.size() else Vector2(s.x*.5-205,123); dedo(2,b,true); await espera(.1); dedo(2,b,false); await espera(.2); print("menu cerrado ",not juego.hud.menu)
+func tactil_coche() -> void:
+	var a: Array=juego.ciudad.aparcado(juego.foco(),200); juego.jug.global_position=a[3].origin+Vector3(0,.5,0)+a[3].basis.x*1.7; await espera(.6)
+	juego.hud.botones(); var b: Vector2=juego.hud.bot.coche[0]; dedo(3,b,true); await espera(.1); dedo(3,b,false); await espera(.3); print("sube ",juego.en_coche()); juego.hud.botones()
+	var e: Array=juego.red.cerca(Vector2(juego.foco().x,juego.foco().z),2); var q: Array=juego.red.en(e[0],1,e[1],0); juego.coche.global_position=Vector3(q[0].x,0,q[0].y); juego.coche.rotation.y=atan2(-q[1].x,-q[1].y)
+	var p: Vector3=juego.foco(); b=juego.hud.bot.gas[0]; dedo(3,b,true); await espera(1.5); var o:=Vector2(130,juego.hud.size.y-110); dedo(4,o,true); await espera(.05); arrastra(4,o,o+Vector2(50,0)); await espera(.4); print("gas ",juego.ent.gas," dir ",juego.ent.dir," recorre ",p.distance_to(juego.foco())); dedo(3,b,false); dedo(4,o,false); await espera(.2); print("suelta gas ",juego.ent.gas," dir ",juego.ent.dir)
+func tactil_mapa() -> void:
+	juego.hud.botones(); var b: Vector2=juego.hud.bot.mapa[0]; dedo(5,b,true); await espera(.1); dedo(5,b,false); await espera(.1); var m: Vector2=juego.hud.mc; var c: Vector2=juego.hud.size*.5
+	dedo(5,c,true); await espera(.05); arrastra(5,c,c+Vector2(90,30)); await espera(.1); dedo(5,c+Vector2(90,30),false); await espera(.1); print("mapa ",juego.hud.mapa," movido ",m.distance_to(juego.hud.mc)," sin destino ",juego.meta==Vector2.INF)
+	dedo(5,c,true); await espera(.05); dedo(5,c,false); await espera(.1); print("destino puesto ",juego.meta!=Vector2.INF," ruta ",juego.camino.size()); b=Vector2(juego.hud.size.x-46,40); dedo(5,b,true); await espera(.05); dedo(5,b,false); await espera(.1); print("mapa cerrado ",not juego.hud.mapa)

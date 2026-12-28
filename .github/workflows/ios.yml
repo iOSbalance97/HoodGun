@@ -1,9 +1,6 @@
 name: IPA de iOS
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['**.md']
-  workflow_dispatch:
+  workflow_dispatch:   # solo a mano
 permissions:
   contents: write
 concurrency:

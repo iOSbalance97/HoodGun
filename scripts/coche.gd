@@ -1,0 +1,105 @@
+class_name Coche extends CharacterBody3D
+## Coche conducible. También lo usa el tráfico, que lo mueve por carriles.
+const DAT:={compacto=[4.05,1.76,.33,.86,.8,44.0,8.5],berlina=[4.65,1.82,.33,.86,.8,52.0,10.0],todocamino=[4.45,1.86,.36,.88,.8,46.0,9.0],furgoneta=[4.95,1.92,.34,.86,.8,38.0,7.0],familiar=[4.62,1.81,.33,.86,.8,48.0,9.2]}
+var tipo:="compacto"; var clase:=0  # 0 normal 1 taxi 2 policía
+var ruedas:=[]; var cuerpo: Node3D; var caja: MeshInstance3D; var vel:=0.0; var lat:=0.0; var giro:=0.0; var vida:=100.0; var conductor=null
+var gas:=0.0; var freno:=0.0; var dir:=0.0; var mano:=false; var rueda_a:=0.0; var faros:=[]; var luz_t:=0.0
+var motor: AudioStreamPlayer3D; var chirrido: AudioStreamPlayer3D; var sir: AudioStreamPlayer3D; var humo: CPUParticles3D; var puente: Array=[]
+var ciudad: Ciudad; var juego; var color: Color; var larg:=4.0; var anc:=1.8; var incl:=Vector2.ZERO; var suelo_n:=0.0; var quemado:=false; var fantasma:=false
+static var mat: ShaderMaterial; static var cache:={}
+func crear(t: String, c: Color, k: int, ci: Ciudad, j) -> Coche:
+	tipo=t; clase=k; ciudad=ci; juego=j; color=c; var d: Array=DAT[t]; larg=d[0]; anc=d[1]
+	if mat==null: mat=ShaderMaterial.new(); mat.shader=load("res://shaders/coche.gdshader")
+	if not cache.has(t): cache[t]=[Ciudad.malla(t,"Carroceria"),Ciudad.malla(t,"Rueda")]
+	collision_layer=4; collision_mask=1|4; motion_mode=MOTION_MODE_FLOATING
+	var s:=CollisionShape3D.new(); var b:=BoxShape3D.new(); b.size=Vector3(anc-.06,.85,larg-.1); s.shape=b; s.position.y=.82; add_child(s)
+	cuerpo=Node3D.new(); add_child(cuerpo); caja=MeshInstance3D.new(); caja.mesh=cache[t][0]; caja.material_override=mat; caja.layers=3; cuerpo.add_child(caja)
+	caja.set_instance_shader_parameter("pintura",c); luces(0,0)
+	for i in 4:
+		var e:=Node3D.new(); var r:=MeshInstance3D.new(); r.mesh=cache[t][1]; r.material_override=mat; r.layers=3; var sx:=1.0 if i%2==0 else -1.0
+		e.position=Vector3(sx*(anc/2-.13),d[2],-larg/2+d[3] if i<2 else larg/2-d[4]); add_child(e); e.add_child(r); r.scale.x=sx; r.set_instance_shader_parameter("pintura",c); ruedas.append([e,r])
+	if k==1: techo(Vector3(.5,.12,.16),Color(.1,1,.2) ,1.6)
+	if k==2:
+		for i in 2:
+			var m:=MeshInstance3D.new(); var bm:=BoxMesh.new(); bm.size=Vector3(.5,.1,.24); m.mesh=bm; var sm:=StandardMaterial3D.new(); sm.albedo_color=Color(.02,.05,.3); sm.emission_enabled=true; sm.emission=Color(.05,.2,1); sm.emission_energy_multiplier=0; m.material_override=sm; m.position=Vector3(-.28+i*.56,alto()+.05,.1); m.layers=3; cuerpo.add_child(m); puente.append(sm)
+	return self
+func alto() -> float: return {compacto=1.47,berlina=1.45,todocamino=1.66,furgoneta=1.93,familiar=1.49}[tipo]
+func techo(s: Vector3, c: Color, e: float) -> void:
+	var m:=MeshInstance3D.new(); var b:=BoxMesh.new(); b.size=s; m.mesh=b; var sm:=StandardMaterial3D.new(); sm.albedo_color=c*.3; sm.emission_enabled=true; sm.emission=c; sm.emission_energy_multiplier=e; m.material_override=sm; m.position=Vector3(0,alto()+.06,.1); cuerpo.add_child(m)
+func luces(f: float, fr: float) -> void: caja.set_instance_shader_parameter("luces",Vector4(f,fr,clase,1.0-vida/100.0))
+func sonido(n: String, bucle: bool, db: float) -> AudioStreamPlayer3D:
+	var a:=AudioStreamPlayer3D.new(); a.stream=Sonido.de(n,bucle); a.volume_db=db; a.unit_size=7; a.max_distance=90; add_child(a); return a
+func ocupar(q) -> void:
+	conductor=q
+	if motor==null: motor=sonido("motor",true,-6); chirrido=sonido("derrape",true,-80)
+	motor.play(); chirrido.play()
+	if faros.is_empty():
+		for x in[-.6,.6]:
+			var l:=SpotLight3D.new(); l.position=Vector3(x,.72,-larg/2+.15); l.rotation.x=-.07; l.spot_range=34; l.spot_angle=27; l.light_energy=0; l.light_color=Color(1,.93,.8); l.light_cull_mask=0xFFFFF; add_child(l); faros.append(l)
+func vaciar() -> void:
+	conductor=null; gas=0; freno=0; dir=0
+	if motor: motor.stop(); chirrido.stop()
+	for l in faros: l.queue_free()
+	faros.clear(); luces(0,0)
+func sirena(si: bool) -> void:
+	if si and sir==null: sir=sonido("sirena",true,-4); sir.play()
+	elif not si and sir: sir.queue_free(); sir=null
+	if not si: for m in puente: m.emission_energy_multiplier=0
+func parpadeo() -> void:
+	var t:=Time.get_ticks_msec()/110
+	for i in puente.size(): puente[i].emission_energy_multiplier=9.0 if (t/2+i)%2==0 and t%2==0 else .3
+func dano(n: float) -> void:
+	vida=maxf(0,vida-n); luces(1.0 if juego.noche>.4 and conductor else 0.0,0)
+	if vida<35 and humo==null:
+		humo=CPUParticles3D.new(); var q:=QuadMesh.new(); q.size=Vector2(.9,.9); var m:=StandardMaterial3D.new(); m.albedo_texture=Sonido.suave(); m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo=true; m.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES; q.material=m; humo.mesh=q
+		humo.amount=22; humo.lifetime=1.6; humo.direction=Vector3.UP; humo.spread=18; humo.initial_velocity_min=1; humo.initial_velocity_max=2.4; humo.gravity=Vector3(0,.8,0); humo.color=Color(.12,.12,.12,.45); humo.position=Vector3(0,1,-larg/2+.6); add_child(humo)
+	if vida<=0 and not quemado: quemado=true; caja.set_instance_shader_parameter("pintura",Color(.02,.02,.02)); juego.explota(self)
+func conducir(dt: float) -> void:
+	var d: Array=DAT[tipo]; var vmax: float=d[5]; var ac: float=d[6]
+	if quemado: gas=0;freno=0
+	var f:=0.0
+	if gas>.02: f+=ac*gas*(1.0-pow(clampf(vel/vmax,0,1),1.6)) if vel>=-.5 else 16.0*gas
+	if freno>.02: f-=(19.0 if vel>.5 else 5.0*(1.0-clampf(-vel/9.0,0,1)))*freno
+	vel+=f*dt; vel-=signf(vel)*minf(absf(vel),(.5+vel*vel*.0011+(1.4 if gas<.05 else 0.0))*dt)
+	if mano: vel=move_toward(vel,0,7.5*dt)
+	giro=lerpf(giro,dir,minf(1,dt*(6.0 if absf(vel)<16 else 4.2)))
+	var tope:=lerpf(.60,.085,clampf(absf(vel)/40.0,0,1)); var ag:=clampf(absf(vel)/5.0,0,1); var om:=-vel*tan(giro*tope)/2.6*ag
+	om=clampf(om,-1.9,1.9)*(1.45 if mano and absf(vel)>5 else 1.0); rotate_y(om*dt)
+	var agarre=(2.2 if mano else 9.5)*(1.0-.35*juego.mojado); lat+=om*vel*dt*(1.0 if mano else .55); lat=lerpf(lat,0,minf(1,agarre*dt))
+	var fr:=-global_basis.z; var de:=global_basis.x; velocity=fr*vel+de*lat; velocity.y=0
+	var va:=velocity; move_and_slide(); global_position.y=lerpf(global_position.y,suelo_n,minf(1,dt*14))
+	if get_slide_collision_count()>0:
+		var n:=get_slide_collision(0).get_normal(); var imp:=absf(va.dot(n)); var otro=get_slide_collision(0).get_collider()
+		if otro is Coche and imp>2: otro.golpeado(va*.55,imp)
+		var ve:=va-n*va.dot(n)*1.25; vel=ve.dot(fr); lat=ve.dot(de)*.6
+		if imp>4.0: juego.choque(self,imp); dano(imp*imp*.055)
+	var p2:=Vector2(global_position.x,global_position.z)
+	for s in[-.33,.33]:
+		var q=p2+Vector2(fr.x,fr.z)*larg*s; var c:=ciudad.choque_poste(q,anc*.46)
+		if c.size() and not fantasma:
+			var n=(q-c[0]).normalized(); global_position+=Vector3(n.x,0,n.y)*c[1]; var im=-(velocity.x*n.x+velocity.z*n.y)
+			if im>1: vel*=.12 if im>4 else .6; lat*=.3
+			if im>4: juego.choque(self,im); dano(im*im*.05)
+	var sus:=0.0; var hs:=[]
+	var es:=get_world_3d().direct_space_state
+	for i in 4:
+		var w: Vector3=to_global(Vector3(ruedas[i][0].position.x,0,ruedas[i][0].position.z)); var ry:=PhysicsRayQueryParameters3D.create(w+Vector3(0,1.1,0),w-Vector3(0,1.5,0),1); var r:=es.intersect_ray(ry); var y: float=r.position.y if r and r.normal.y>.6 and r.position.y<global_position.y+.6 else 0.0
+		hs.append(y); sus+=y
+	suelo_n=sus/4; var pit: float=((hs[0]+hs[1])-(hs[2]+hs[3]))/2/2.7; var rol: float=((hs[0]+hs[2])-(hs[1]+hs[3]))/2/1.5
+	incl=incl.lerp(Vector2(pit+clampf(f*.0032,-.05,.04),rol+clampf(om*vel*.0042,-.07,.07)),minf(1,dt*7)); cuerpo.rotation.x=incl.x; cuerpo.rotation.z=incl.y
+	rodar(dt,vel,-giro*.5)
+	if motor:
+		var mr:=fmod(absf(vel),13.0)/13.0; motor.pitch_scale=lerpf(motor.pitch_scale,.7+mr*1.15+gas*.25,minf(1,dt*9)); motor.volume_db=-9+gas*5
+		var ch:=absf(lat)>2.6 or (freno>.7 and vel>9); chirrido.volume_db=lerpf(chirrido.volume_db,-10.0 if ch else -70.0,minf(1,dt*12))
+	var no: float=1.0 if juego.noche>.35 else 0.0; luces(no,1.0 if freno>.05 and vel>.3 or mano else 0.0)
+	for l in faros: l.light_energy=no*4.5
+func rodar(dt: float, v: float, g: float) -> void:
+	rueda_a=fmod(rueda_a-v/.34*dt,TAU)
+	for i in 4:
+		ruedas[i][1].rotation.x=rueda_a
+		if i<2: ruedas[i][0].rotation.y=g
+var empuje:=Vector3.ZERO
+func golpeado(v: Vector3, imp: float) -> void: empuje=v; dano(imp*imp*.04)
+func inercia(dt: float) -> bool:
+	if empuje.length()<.3: return false
+	velocity=empuje; velocity.y=0; move_and_slide(); empuje=empuje.lerp(Vector3.ZERO,minf(1,dt*2.4)); return true

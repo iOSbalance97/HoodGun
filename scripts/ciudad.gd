@@ -1,0 +1,207 @@
+class_name Ciudad extends Node3D
+## Carga y descarga por zonas de 200 m el barrio real.
+const T:=200.0
+const BUF:=[2,1]
+var radio:=3; var foco:=Vector3.ZERO
+var mat:={}; var mallas:={}; var zonas:={}; var pend:={}; var listas:=[]; var mtx:=Mutex.new()
+var hilo:=Thread.new(); var sem:=Semaphore.new(); var cola:=[]; var fin:=false
+var postes:={}      # rejilla de 20 m con obstáculos finos: [Vector2, radio]
+var ruido: Texture2D
+var primera:=false
+const VER:={farola=260.0,semaforo=170.0,banco=70.0,papelera=60.0,contenedor=90.0,fuente=60.0,aparcabicis=60.0,parada=160.0,metro=200.0,toldo=190.0,aire=90.0,arbol=330.0,pino=330.0,cipres=300.0,coche=170.0}
+const COCHES:=["compacto","berlina","todocamino","furgoneta","familiar"]
+const PINT:=[Color(.8,.8,.8),Color(.03,.03,.035),Color(.35,.36,.38),Color(.55,.56,.58),Color(.42,.02,.02),Color(.02,.07,.26),Color(.75,.72,.66),Color(.05,.14,.1)]
+static func malla(n: String, sub:="") -> Mesh:
+	var e:=(load("res://modelos/%s.glb"%n) as PackedScene).instantiate(); var r: Mesh=null
+	for m in e.find_children("*","MeshInstance3D",true,false):
+		if sub=="" or String(m.name).begins_with(sub): r=m.mesh; break
+	e.free(); return r
+func sm(n: String, p:={}) -> ShaderMaterial:
+	var m:=ShaderMaterial.new(); m.shader=load("res://shaders/%s.gdshader"%n)
+	for k in p: m.set_shader_parameter(k,p[k])
+	return m
+func bucle() -> void:   # hilo propio: solo descomprime; las mallas se crean en el principal
+	while true:
+		sem.wait(); mtx.lock(); var q=cola.pop_front() if cola.size() else null; mtx.unlock()
+		if fin: return
+		if q!=null: leer(q[0],q[1])
+func _exit_tree() -> void:
+	fin=true; sem.post(); if hilo.is_started(): hilo.wait_to_finish()
+func preparar() -> void:
+	hilo.start(bucle)
+	ruido=load("res://texturas/ruido.png")
+	for n in["suelo","muro"]: mat[n]=sm(n,{tc=load("res://texturas/%s_color.jpg"%n),tn=load("res://texturas/%s_normal.jpg"%n),ta=load("res://texturas/%s_arm.jpg"%n),ruido=ruido})
+	mat.techo=mat.suelo.duplicate(); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
+	mat.obj=sm("objeto"); mat.toldo=sm("objeto",{modo=1}); mat.contenedor=sm("objeto",{modo=2}); mat.semaforo=sm("objeto",{modo=3}); mat.cocheM=sm("coche",{multi=true})
+	mat.corteza=sm("corteza",{tex=load("res://texturas/corteza_color.jpg")})
+	mat.hojas_arbol=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(1,1,1)}); mat.hojas_pino=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.45,.62,.42)}); mat.hojas_cipres=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.38,.5,.34)})
+	for k in VER:
+		if k in["arbol","pino","cipres"]: mallas[k]=malla(k,"Tronco");mallas[k+"_h"]=malla(k,"Hojas")
+		elif k!="coche": mallas[k]=malla(k)
+	for c in COCHES: mallas[c]=malla(c,"Completo")
+	mat.haz=sm("haz",{fuerza=.075,color=Color(1,.76,.46)}); mat.mancha=sm("mancha")
+	var cono:=SurfaceTool.new(); cono.begin(Mesh.PRIMITIVE_TRIANGLES); var N:=18
+	for i in N:
+		var a:=TAU*i/N; var b:=TAU*(i+1)/N
+		for v in[[a,0],[b,0],[b,1],[a,0],[b,1],[a,1]]:
+			var r:=.16 if v[1]==0 else 3.1
+			cono.set_normal(Vector3(cos(v[0]),.38,sin(v[0])));cono.set_uv(Vector2(0,v[1]));cono.add_vertex(Vector3(cos(v[0])*r,8.75-8.7*v[1],1.5+sin(v[0])*r))
+	mallas.haz=cono.commit()
+	var pm:=PlaneMesh.new(); pm.size=Vector2(17,17); pm.center_offset=Vector3(0,.06,1.5); mallas.mancha=pm
+func actualizar(p: Vector3) -> void:
+	foco=p; var c:=Vector2i(floori(p.x/T),floori(p.z/T)); var falta:=[]
+	for x in range(-radio,radio+1): for y in range(-radio,radio+1):
+		var k:=c+Vector2i(x,y)
+		if Vector2(x,y).length()>radio+.5 or zonas.has(k) or pend.has(k): continue
+		falta.append([Vector2((k.x+.5)*T,(k.y+.5)*T).distance_to(Vector2(p.x,p.z)),k])
+	falta.sort_custom(func(a,b): return a[0]<b[0])
+	for f in falta:
+		if pend.size()>=4: break
+		var ruta:="res://mapa/z_%d_%d.bin"%[f[1].x,f[1].y]
+		if not FileAccess.file_exists(ruta): zonas[f[1]]=null; continue
+		pend[f[1]]=true; mtx.lock(); cola.append([f[1],ruta]); mtx.unlock(); sem.post()
+	for k in zonas.keys():
+		if (Vector2(k-c)).length()>radio+1.6:
+			if zonas[k]!=null:
+				for q in zonas[k].postes: postes.erase(q)
+				zonas[k].nodo.queue_free()
+			zonas.erase(k)
+	mtx.lock(); var l=listas.pop_front() if listas.size() else null; mtx.unlock()
+	if l!=null: pend.erase(l.k); montar(l)
+	for k in zonas:
+		var z=zonas[k]
+		if z==null: continue
+		var cer:=maxi(absi(k.x-c.x),absi(k.y-c.y))<=1
+		if cer and z.cuerpo==null and z.caras.size():
+			z.cuerpo=StaticBody3D.new(); z.cuerpo.collision_layer=1; var s:=CollisionShape3D.new(); s.shape=z.forma; z.cuerpo.add_child(s); z.nodo.add_child(z.cuerpo); break
+		elif not cer and z.cuerpo!=null: z.cuerpo.queue_free(); z.cuerpo=null
+func lista(p: Vector3) -> bool:
+	var c:=Vector2i(floori(p.x/T),floori(p.z/T))
+	for x in range(-1,2): for y in range(-1,2):
+		var k:=c+Vector2i(x,y)
+		if not zonas.has(k) or (zonas[k]!=null and zonas[k].cuerpo==null and zonas[k].caras.size()): return false
+	return true
+func leer(k: Vector2i, ruta: String) -> void:
+	var f:=FileAccess.open(ruta,FileAccess.READ); var n:=f.get_32(); var b:=f.get_buffer(f.get_length()-4).decompress(n,FileAccess.COMPRESSION_DEFLATE)
+	var hn:=b.decode_u32(0); var cab: Dictionary=JSON.parse_string(b.slice(4,4+hn).get_string_from_utf8()); var o:=4+hn
+	var caras:=PackedVector3Array(); var ms:=[]
+	for s in cab.s:
+		var nv:=int(s[1]);var ni:=int(s[2]); var a:=[]; a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX]=v3(b.slice(o,o+nv*12)); o+=nv*12
+		a[Mesh.ARRAY_NORMAL]=v3(b.slice(o,o+nv*12)); o+=nv*12
+		a[Mesh.ARRAY_TEX_UV]=v2(b.slice(o,o+nv*8)); o+=nv*8
+		a[Mesh.ARRAY_TEX_UV2]=v2(b.slice(o,o+nv*8)); o+=nv*8
+		a[Mesh.ARRAY_COLOR]=v4(b.slice(o,o+nv*16)); o+=nv*16
+		a[Mesh.ARRAY_INDEX]=b.slice(o,o+ni*4).to_int32_array(); o+=ni*4
+		if ni==0: continue
+		ms.append([s[0],a])
+		if s[0] in["suelo","muro","techo","valla","seto","agua"]:
+			var vv: PackedVector3Array=a[Mesh.ARRAY_VERTEX]; var ix: PackedInt32Array=a[Mesh.ARRAY_INDEX]
+			var c2:=PackedVector3Array(); c2.resize(ix.size())
+			for i in ix.size(): c2[i]=vv[ix[i]]
+			caras.append_array(c2)
+	var inst:={}
+	for q in cab.i:
+		var c:=int(cab.i[q]); inst[q]=b.slice(o,o+c*24).to_float32_array(); o+=c*24
+	mtx.lock(); listas.append({k=k,ms=ms,inst=inst,r=cab.r,caras=caras}); mtx.unlock()
+func v3(b: PackedByteArray) -> PackedVector3Array:
+	return b.to_vector3_array()
+func v2(b: PackedByteArray) -> PackedVector2Array:
+	return b.to_vector2_array()
+func v4(b: PackedByteArray) -> PackedColorArray:
+	return b.to_color_array()
+func multi(f: PackedFloat32Array, q: String, tipo: int) -> MultiMesh:
+	var n:=0
+	for i in range(0,f.size(),6): if tipo<0 or int(f[i+4])==tipo: n+=1
+	if n==0: return null
+	var m:=MultiMesh.new(); m.transform_format=MultiMesh.TRANSFORM_3D; m.use_custom_data=true; m.instance_count=n
+	var j:=0
+	for i in range(0,f.size(),6):
+		if tipo>=0 and int(f[i+4])!=tipo: continue
+		var e:=1.0 if tipo>=0 else f[i+4]
+		var giro: float=f[i+3]+(PI if tipo>=0 else 0.0)
+		var bs:=Basis(Vector3.UP,giro); bs=bs.scaled_local(Vector3(e,1,1) if q=="toldo" else Vector3(e,e,e))
+		m.set_instance_transform(j,Transform3D(bs,Vector3(f[i],f[i+1],f[i+2])))
+		m.set_instance_custom_data(j,PINT[int(f[i+5]*7.99)] if tipo>=0 else Color(f[i+5],0,0,0)); j+=1
+	return m
+func montar(l: Dictionary) -> void:
+	var fo:=ConcavePolygonShape3D.new(); fo.backface_collision=true; fo.set_faces(l.caras); l.forma=fo; l.mm={}
+	for q in l.inst:
+		if q=="coche":
+			for i in 5: l.mm["coche%d"%i]=multi(l.inst[q],q,i)
+		else: l.mm[q]=multi(l.inst[q],q,-1)
+	var n:=Node3D.new(); add_child(n); var z:={nodo=n,cuerpo=null,caras=l.caras,forma=l.forma,postes=[],mm={}}
+	for s in l.ms:
+		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,s[1]); am.surface_set_material(0,mat[s[0]]); var i:=MeshInstance3D.new(); i.mesh=am; i.layers=3 if s[0] in["muro","techo"] else 1
+		i.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s[0] in["muro","techo","seto"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(i)
+	for q in l.mm:
+		if l.mm[q]==null: continue
+		var base:=q as String
+		if base.begins_with("coche"):
+			poner(n,l.mm[q],mallas[COCHES[int(base.substr(5))]],mat.cocheM,VER.coche,3); z.mm[q]=l.mm[q]
+		elif mallas.has(base+"_h"):
+			poner(n,l.mm[q],mallas[base],mat.corteza,VER[base]*.5,1)
+			poner(n,multi(l.inst[q],q,-1),mallas[base+"_h"],mat["hojas_"+base],VER[base],3)
+		else:
+			poner(n,l.mm[q],mallas[base],mat.get(base,mat.obj),VER[base],3 if base in["farola","semaforo","parada","metro"] else 1)
+			if base=="farola":
+				var h:=poner(n,multi(l.inst[q],q,-1),mallas.haz,mat.haz,90.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; h.add_to_group("haces")
+				h=poner(n,multi(l.inst[q],q,-1),mallas.mancha,mat.mancha,300.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for q in l.inst:
+		if q in["farola","semaforo","arbol","pino","cipres","contenedor","banco","parada","fuente"]:
+			var f: PackedFloat32Array=l.inst[q]
+			for i in range(0,f.size(),6):
+				var c:=Vector2i(floori(f[i]/20),floori(f[i+2]/20))
+				if not postes.has(c): postes[c]=[]; z.postes.append(c)
+				postes[c].append([Vector2(f[i],f[i+2]),{contenedor=.8,banco=.7,parada=.2}.get(q,.16),q])
+	if l.inst.has("coche"):
+		var f: PackedFloat32Array=l.inst.coche
+		for i in range(0,f.size(),6):
+			for q in[-1.15,1.15]:
+				var p:=Vector2(f[i]+sin(f[i+3])*q,f[i+2]+cos(f[i+3])*q); var c:=Vector2i((p/20.0).floor())
+				if not postes.has(c): postes[c]=[]; z.postes.append(c)
+				postes[c].append([p,.8,"coche"])
+	for r in l.r: rotulo(n,r)
+	zonas[l.k]=z
+func poner(n: Node3D, mm: MultiMesh, m: Mesh, ma: Material, ver: float, cap: int) -> MultiMeshInstance3D:
+	mm.mesh=m; var i:=MultiMeshInstance3D.new(); i.multimesh=mm; i.material_override=ma; i.layers=cap
+	i.visibility_range_end=ver+150.0; n.add_child(i); return i
+const COLR:={pharmacy=Color(.02,.42,.13),supermarket=Color(.75,.05,.05),bank=Color(.05,.12,.4),restaurant=Color(.3,.08,.04),bar=Color(.45,.1,.04),cafe=Color(.24,.12,.05),fast_food=Color(.7,.25,.02),bakery=Color(.5,.3,.1),hairdresser=Color(.3,.06,.3),school=Color(.1,.25,.4),bus=Color(.02,.15,.45),metro=Color(.02,.1,.45)}
+func rotulo(n: Node3D, r: Array) -> void:
+	var t:=String(r[1]); if t=="": return
+	var k:=Node3D.new(); k.position=Vector3(r[2],r[3],r[4]); k.rotation.y=r[5]; n.add_child(k)
+	var an:=clampf(t.length()*.2+.5,1.6,5.4); var chico: bool=r[0] in["bus","metro"]
+	var col: Color=COLR.get(r[0],Color.from_hsv(fmod(t.hash()*.0001,1.0),.55,.22))
+	if not chico:
+		var b:=MeshInstance3D.new(); var bm:=BoxMesh.new(); bm.size=Vector3(an,.62,.14); b.mesh=bm; var m:=StandardMaterial3D.new(); m.albedo_color=col; m.roughness=.35; b.material_override=m; b.layers=3; b.visibility_range_end=160; k.add_child(b); m.emission_enabled=true;m.emission=col;m.emission_energy_multiplier=.4
+	var l:=Label3D.new(); l.text=t; l.font_size=64; l.pixel_size=.0052 if not chico else .003; l.outline_size=0; l.position.z=.09 if not chico else .78; l.modulate=Color(1,1,1); l.layers=3; l.visibility_range_end=75; l.double_sided=false; l.width=an/.0052; k.add_child(l)
+	var w:=l.font_size*t.length()*.0052*.52
+	if not chico and w>an-.3: l.pixel_size*=(an-.3)/w
+	if r[0]=="pharmacy":
+		for s in[Vector3(.9,.28,.16),Vector3(.28,.9,.16)]:
+			var b:=MeshInstance3D.new(); var bm:=BoxMesh.new(); bm.size=s; b.mesh=bm; var m:=StandardMaterial3D.new(); m.albedo_color=Color(0,.5,.12); m.emission_enabled=true; m.emission=Color(.05,1,.25); m.emission_energy_multiplier=2.5; b.material_override=m; b.position=Vector3(0,1.1,.5); b.rotation.y=PI/2; b.layers=3; b.visibility_range_end=250; k.add_child(b)
+## Coche aparcado más cercano: devuelve [zona, clave, índice, transform, color] o []
+func aparcado(p: Vector3, r: float) -> Array:
+	var c:=Vector2i(floori(p.x/T),floori(p.z/T)); var m:=r; var o:=[]
+	for x in range(-1,2): for y in range(-1,2):
+		var z=zonas.get(c+Vector2i(x,y))
+		if z==null: continue
+		for q in z.mm:
+			var mm: MultiMesh=z.mm[q]
+			for i in mm.instance_count:
+				var t:=mm.get_instance_transform(i); var d:=t.origin.distance_to(p)
+				if d<m: m=d; o=[mm,q,i,t,mm.get_instance_custom_data(i)]
+	return o
+func quitar(a: Array) -> void:
+	a[0].set_instance_transform(a[2],Transform3D(Basis.IDENTITY,Vector3(0,-60,0)))
+	var p:=Vector2(a[3].origin.x,a[3].origin.z); var c:=Vector2i((p/20.0).floor())
+	for x in range(-1,2): for y in range(-1,2):
+		var v: Array=postes.get(c+Vector2i(x,y),[])
+		for i in range(v.size()-1,-1,-1): if v[i][2]=="coche" and v[i][0].distance_to(p)<1.3: v.remove_at(i)
+func choque_poste(p: Vector2, r: float) -> Array:
+	var c:=Vector2i((p/20.0).floor())
+	for x in range(-1,2): for y in range(-1,2):
+		for q in postes.get(c+Vector2i(x,y),[]):
+			var d: float=p.distance_to(q[0])
+			if d<r+q[1]: return [q[0],r+q[1]-d,q[2]]
+	return []

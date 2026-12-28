@@ -1,0 +1,56 @@
+extends Node
+var juego; var modo:=""; var t:=0.0; var n:=0
+func foto(nom: String) -> void:
+	if DisplayServer.get_name()=="headless": return
+	RenderingServer.render_loop_enabled=true   # solo se dibuja lo que se guarda
+	for i in 4: await get_tree().process_frame
+	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("/tmp/fotos/%s.jpg"%nom,.9); print("foto ",nom," fps ",Engine.get_frames_per_second()," tris ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)," llamadas ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)); RenderingServer.render_loop_enabled=false
+func espera(s: float) -> void: await get_tree().create_timer(s).timeout
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute("/tmp/fotos")
+	RenderingServer.render_loop_enabled=false
+	if OS.has_environment("SOLO"): juego.jug.global_position=juego.acera(juego.SITIOS[int(OS.get_environment("SOLO"))])
+	while not juego.listo: await get_tree().process_frame
+	print("LISTO en ",Time.get_ticks_msec()/1000.0)
+	if modo=="fotos": await fotos()
+	elif modo=="apunta": await apunta()
+	elif modo=="patrulla": await patrulla()
+	else: await juega()
+	get_tree().quit()
+func vista(nom: String, p: Vector3, y: float, x: float, h: float, moj:=0.0) -> void:
+	juego.hora=h; juego.moj_q=moj; juego.mojado=moj; juego.reflejos(); if Vector2(juego.foco().x-p.x,juego.foco().z-p.z).length()>60:
+		juego.viaja(p); while not juego.listo: await get_tree().process_frame
+	juego.cam_y=y; juego.cam_x=x; juego.cielo_t=0; for i in 9: await get_tree().process_frame
+	await foto(nom)
+func fotos() -> void:
+	if OS.has_environment("SOLO"): await vista("x",juego.SITIOS[int(OS.get_environment("SOLO"))],float(OS.get_environment("GY")),-.06,float(OS.get_environment("HH")),float(OS.get_environment("MJ"))); return
+	await vista("1_metro_dia",Vector3(8,1,14),2.4,-.1,12)
+	await vista("2_metro_tarde",Vector3(8,1,14),.4,-.08,19.6)
+	await vista("3_metro_noche",Vector3(8,1,14),2.4,-.1,23,1.0)
+	await vista("4_eugenia",juego.SITIOS[1],1.2,-.06,10)
+	await vista("5_ensanche",juego.SITIOS[2],-.6,-.06,17)
+	juego.hud.mapa=true; juego.hud.mc=Vector2(700,400); juego.hud.mz=.11; await get_tree().process_frame; await get_tree().process_frame; await foto("6_mapa")
+func juega() -> void:
+	var j: Vector3=juego.foco(); juego.guion={mov=Vector2(0,-1),corre=true}; await espera(4); print("ANDADO ",j.distance_to(juego.foco())," y ",juego.foco().y); await foto("j1")
+	juego.guion={}; print("trafico ",juego.trafico.autos.size()," gente ",juego.gente.lista.size())
+	await espera(1)
+	var a: Array=juego.ciudad.aparcado(juego.foco(),200); if a.size(): juego.jug.global_position=a[3].origin+Vector3(0,.5,0)+a[3].basis.x*1.7
+	await espera(.4); juego.subir_bajar(); print("EN COCHE ",juego.en_coche()); await espera(.3); await foto("j2")
+	if juego.en_coche():
+		var e: Array=juego.red.cerca(Vector2(juego.foco().x,juego.foco().z),2); var q: Array=juego.red.en(e[0],1,e[1],0); juego.coche.global_position=Vector3(q[0].x,0,q[0].y); juego.coche.rotation.y=atan2(-q[1].x,-q[1].y)
+		j=juego.foco(); juego.guion={gas=1.0}; await espera(3); print("KMH ",juego.coche.vel*3.6," recorrido ",j.distance_to(juego.foco())," vida ",juego.coche.vida); await foto("j3"); juego.guion={gas=.6,dir=.7}; await espera(3); print("giro vel ",juego.coche.vel," vida ",juego.coche.vida); juego.guion={freno=1.0}; await espera(3); juego.guion={}
+		juego.subir_bajar(true)
+	await espera(.5); juego.delito(4); juego.jug.arma=true; juego.guion={apunta=true}; juego.hora=21.5
+	for i in 6: await espera(2); juego.jug.vida=100; print("estrellas ",juego.estrellas," patrullas ",juego.trafico.autos.filter(func(x): return x.pol).map(func(x): return int(x.c.global_position.distance_to(juego.foco())))," agentes ",juego.gente.lista.filter(func(x): return x.poli).size())
+	await foto("j4"); juego.disparo(); await get_tree().process_frame; await foto("j5"); juego.jug.vida=5; juego.hiere(10); await espera(3); print("REVIVE ",juego.jug.vida," listo ",juego.listo)
+	var q0:=0; for x in juego.trafico.autos: if x.v>1: q0+=1
+	print("en marcha ",q0,"/",juego.trafico.autos.size())
+func patrulla() -> void:
+	juego.delito(4); juego.jug.arma=false
+	for i in 14:
+		await espera(1); juego.jug.vida=100
+		for x in juego.trafico.autos: if x.pol: print(i," d=",int(x.c.global_position.distance_to(juego.foco()))," v=%.1f gas=%.1f freno=%.1f dir=%.1f par=%.1f mz=%.1f ruta=%d ir=%d"%[x.c.vel,x.c.gas,x.c.freno,x.c.dir,x.par,x.mz,x.ruta.size(),x.ir],x.c.get_slide_collision_count()); break
+func apunta() -> void:
+	juego.hora=12; juego.jug.arma=true; juego.guion={apunta=true}; juego.cam_y=.4; juego.cam_x=-.05; await espera(1.5); await foto("a1")
+	juego.jug.cuerpo.rotation.y=juego.cam_y; juego.guion={}; juego.jug.arma=false; var a: Array=juego.ciudad.aparcado(juego.foco(),200); juego.jug.global_position=a[3].origin+Vector3(0,.5,0)+a[3].basis.x*1.7; await espera(.3); juego.subir_bajar(); juego.guion={gas=1.0}; await espera(.8); await foto("a2")
+	juego.hud.mapa=true; juego.hud.mc=Vector2(700,400); juego.hud.mz=.11; juego.destino(Vector2(1700,1500)); await foto("a3"); juego.hud.mapa=false; juego.hud.menu=true; await foto("a4")

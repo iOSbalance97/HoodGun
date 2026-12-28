@@ -1,0 +1,46 @@
+name: IPA de iOS
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ipa
+  cancel-in-progress: true
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      V: 4.5.1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot y plantillas
+        run: |
+          B=https://github.com/godotengine/godot/releases/download/$V-stable
+          curl -sSL -o g.zip $B/Godot_v$V-stable_macos.universal.zip
+          curl -sSL -o t.tpz $B/Godot_v$V-stable_export_templates.tpz
+          unzip -q g.zip -d "$RUNNER_TEMP"
+          D="$HOME/Library/Application Support/Godot/export_templates/$V.stable"; mkdir -p "$D"
+          unzip -qj t.tpz templates/ios.zip templates/version.txt -d "$D"; rm g.zip t.tpz
+          echo "GODOT=$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+      - name: Importar y exportar
+        run: |
+          sed -i '' "s/application\/version=\"1\"/application\/version=\"${{ github.run_number }}\"/" export_presets.cfg
+          "$GODOT" --headless --path . --import 2>&1 | tail -20
+          mkdir -p build
+          "$GODOT" --headless --path . --export-release iOS build/HoodGun.ipa 2>&1 | tee exp.txt | tail -40
+          ls -la build
+          if grep -E "SCRIPT ERROR|Parse Error" exp.txt; then exit 1; fi
+      - name: Compilar sin firma
+        run: |
+          set -o pipefail
+          xcodebuild -project build/HoodGun.xcodeproj -scheme HoodGun -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tail -30
+          APP=$(find dd/Build/Products -name '*.app' -maxdepth 3 | head -1); test -d "$APP"
+          mkdir Payload; cp -R "$APP" Payload/; ls -la "Payload/$(basename "$APP")"; ls "Payload/$(basename "$APP")"/*.pck
+          zip -qry HoodGun.ipa Payload; ls -la HoodGun.ipa
+      - name: Publicar
+        run: gh release create "v0.1.${{ github.run_number }}" HoodGun.ipa --title "HoodGun 0.1.${{ github.run_number }}" --notes "IPA sin firmar. Se instala con SideStore o LiveContainer."

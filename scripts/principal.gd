@@ -160,6 +160,7 @@ func poner_calidad(q: int) -> void:
 func reflejos() -> void:
 	var si:=refl_on and moj_q>.05; vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS if si else SubViewport.UPDATE_DISABLED
 	for m in["suelo","agua"]: ciudad.mat[m].set_shader_parameter("con_reflejo",1.0 if si else 0.0); if si: ciudad.mat[m].set_shader_parameter("reflejo",vp.get_texture())
+	for w in ciudad.suelos: var m=w.get_ref(); if m: m.set_shader_parameter("con_reflejo",1.0 if si else 0.0); if si: m.set_shader_parameter("reflejo",vp.get_texture())
 func pausa(si: bool) -> void: get_tree().paused=si; sel=0; hud.dedos.clear(); hud.palo=Vector2.ZERO; tac.clear()
 func opcion(o: String) -> void:
 	match o:

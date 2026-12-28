@@ -5,6 +5,7 @@ const BUF:=[2,1]
 var radio:=3; var foco:=Vector3.ZERO
 var mat:={}; var mallas:={}; var zonas:={}; var pend:={}; var listas:=[]; var mtx:=Mutex.new()
 var hilo:=Thread.new(); var sem:=Semaphore.new(); var cola:=[]; var fin:=false
+var suelos:=[]
 var postes:={}      # rejilla de 20 m con obstáculos finos: [Vector2, radio]
 var ruido: Texture2D
 var primera:=false
@@ -93,9 +94,10 @@ func leer(k: Vector2i, ruta: String) -> void:
 		a[Mesh.ARRAY_TEX_UV2]=v2(b.slice(o,o+nv*8)); o+=nv*8
 		a[Mesh.ARRAY_COLOR]=v4(b.slice(o,o+nv*16)); o+=nv*16
 		a[Mesh.ARRAY_INDEX]=b.slice(o,o+ni*4).to_int32_array(); o+=ni*4
+		if s[0]=="foto": a[Mesh.ARRAY_CUSTOM0]=b.slice(o,o+nv*8).to_float32_array(); o+=nv*8
 		if ni==0: continue
 		ms.append([s[0],a])
-		if s[0] in["suelo","muro","techo","valla","seto","agua"]:
+		if s[0] in["suelo","muro","foto","techo","valla","seto","agua"]:
 			var vv: PackedVector3Array=a[Mesh.ARRAY_VERTEX]; var ix: PackedInt32Array=a[Mesh.ARRAY_INDEX]
 			var c2:=PackedVector3Array(); c2.resize(ix.size())
 			for i in ix.size(): c2[i]=vv[ix[i]]
@@ -103,7 +105,11 @@ func leer(k: Vector2i, ruta: String) -> void:
 	var inst:={}
 	for q in cab.i:
 		var c:=int(cab.i[q]); inst[q]=b.slice(o,o+c*24).to_float32_array(); o+=c*24
-	mtx.lock(); listas.append({k=k,ms=ms,inst=inst,r=cab.r,caras=caras}); mtx.unlock()
+	var fo={}
+	for q in["f","c"]:
+		var rf:="res://fotos/%s_%d_%d.foto"%[q,k.x,k.y]
+		if FileAccess.file_exists(rf): var im:=Image.new(); im.load_webp_from_buffer(FileAccess.get_file_as_bytes(rf)); im.generate_mipmaps(); fo[q]=im
+	mtx.lock(); listas.append({fotos=fo,k=k,ms=ms,inst=inst,r=cab.r,caras=caras}); mtx.unlock()
 func v3(b: PackedByteArray) -> PackedVector3Array:
 	return b.to_vector3_array()
 func v2(b: PackedByteArray) -> PackedVector2Array:
@@ -130,10 +136,16 @@ func montar(l: Dictionary) -> void:
 		if q=="coche":
 			for i in 5: l.mm["coche%d"%i]=multi(l.inst[q],q,i)
 		else: l.mm[q]=multi(l.inst[q],q,-1)
+	var ml:={}
+	if l.fotos.has("f"): ml.foto=mat.muro.duplicate(); ml.foto.set_shader_parameter("foto",ImageTexture.create_from_image(l.fotos.f)); ml.foto.set_shader_parameter("con_foto",1.0)
+	if l.fotos.has("c"):
+		var ce:=ImageTexture.create_from_image(l.fotos.c)
+		for q in["suelo","techo"]: ml[q]=mat[q].duplicate(); ml[q].set_shader_parameter("cenital",ce); ml[q].set_shader_parameter("con_cenital",1.0); ml[q].set_shader_parameter("origen",Vector2(l.k)*T); ml[q].set_shader_parameter("tejado",q=="techo")
+		suelos.append(weakref(ml.suelo))
 	var n:=Node3D.new(); add_child(n); var z:={nodo=n,cuerpo=null,caras=l.caras,forma=l.forma,postes=[],mm={}}
 	for s in l.ms:
-		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,s[1]); am.surface_set_material(0,mat[s[0]]); var i:=MeshInstance3D.new(); i.mesh=am; i.layers=3 if s[0] in["muro","techo"] else 1
-		i.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s[0] in["muro","techo","seto"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(i)
+		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,s[1],[],{},(Mesh.ARRAY_CUSTOM_RG_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if s[0]=="foto" else 0); am.surface_set_material(0,ml.get(s[0],mat.get(s[0],mat.muro))); var i:=MeshInstance3D.new(); i.mesh=am; i.layers=3 if s[0] in["muro","foto","techo"] else 1
+		i.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s[0] in["muro","foto","techo","seto"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(i)
 	for q in l.mm:
 		if l.mm[q]==null: continue
 		var base:=q as String

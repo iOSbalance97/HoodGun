@@ -6,6 +6,8 @@ uniform sampler2DArray ta: filter_linear_mipmap, repeat_enable;
 uniform sampler2D ruido: filter_linear_mipmap, repeat_enable;
 uniform sampler2D reflejo: source_color, filter_linear, repeat_disable;
 uniform float con_reflejo=0.0;
+uniform sampler2D cenital: source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float con_cenital=0.;uniform vec2 origen;uniform bool tejado=false;
 varying vec3 wp; varying vec3 wn; varying flat float capa;
 const float ESC[10]={.22,.55,.5,.4,.18,.35,.3,.4,.45,.3};
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;wn=NORMAL;capa=UV.x;}
@@ -21,6 +23,9 @@ void fragment(){
 	a*=mix(.8,1.18,mac.r); float ru=arm.g;
 	if(l==0&&wn.y>.5){a*=mix(.78,1.1,med.r);float par=smoothstep(.62,.66,texture(ruido,wp.xz*.023+.37).r);a*=mix(1.,.8,par);}
 	if(l==3)a=mix(a,a*vec3(1.35,1.12,.62),smoothstep(.45,.75,mac.r)*.6);
+	if(con_cenital>.5&&wn.y>.3){vec4 q=texture(cenital,(wp.xz-origen)/200.);float k=tejado?1.:smoothstep(.12,.7,q.a);
+		vec3 g=mix(vec3(1.),texture(tc,u).rgb/max(textureLod(tc,u,8.).rgb,vec3(.04)),.55*clamp(1.-length(wp-CAMERA_POSITION_WORLD)/30.,0.,1.));
+		a=mix(a,min(pow(q.rgb,vec3(1.25))*g*(tejado?.85:.74),vec3(.7)),k);}
 	vec3 N=normalize(T*nm.x*.9+Bi*nm.y*.9+wn*max(nm.z,.2)); vec3 emi=vec3(0);
 	if(wn.y>.9&&mojado>.01&&wp.y<.3){
 		float ch=smoothstep(.56,.70,med.r*.45+mac.g*.4+texture(ruido,wp.xz*.31).b*.15)*step(float(l),2.5)*mojado;

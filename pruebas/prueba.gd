@@ -14,6 +14,7 @@ func _ready() -> void:
 	print("LISTO en ",Time.get_ticks_msec()/1000.0)
 	if modo=="fotos": await fotos()
 	elif modo=="tactil": await tactil(); await tactil_coche(); await tactil_mapa()
+	elif modo=="plaza": await plaza()
 	elif modo=="apunta": await apunta()
 	elif modo=="patrulla": await patrulla()
 	else: await juega()
@@ -79,3 +80,8 @@ func tactil_mapa() -> void:
 	juego.hud.botones(); var b: Vector2=juego.hud.bot.mapa[0]; dedo(5,b,true); await espera(.1); dedo(5,b,false); await espera(.1); var m: Vector2=juego.hud.mc; var c: Vector2=juego.hud.size*.5
 	dedo(5,c,true); await espera(.05); arrastra(5,c,c+Vector2(90,30)); await espera(.1); dedo(5,c+Vector2(90,30),false); await espera(.1); print("mapa ",juego.hud.mapa," movido ",m.distance_to(juego.hud.mc)," sin destino ",juego.meta==Vector2.INF)
 	dedo(5,c,true); await espera(.05); dedo(5,c,false); await espera(.1); print("destino puesto ",juego.meta!=Vector2.INF," ruta ",juego.camino.size()); b=Vector2(juego.hud.size.x-46,40); dedo(5,b,true); await espera(.05); dedo(5,b,false); await espera(.1); print("mapa cerrado ",not juego.hud.mapa)
+func plaza() -> void:
+	var L:=[["p1",Vector3(8,1,14),2.4,-.02,12.0,0.0],["p2",Vector3(8,1,14),-.8,.02,17.5,0.0],["p3",Vector3(8,1,14),.4,0.0,11.0,0.0],["p4",Vector3(60,1,60),1.2,.05,13.0,0.0],["p5",Vector3(8,1,14),2.4,0.0,22.5,1.0]]
+	for v in L:
+		juego.jug.global_position=juego.acera(v[1])+Vector3(0,.4,0); await espera(.6); await vista(v[0],juego.foco(),v[2],v[3],v[4],v[5])
+	juego.set_process(false); juego.hora=12; juego.moj_q=0; juego.mojado=0; juego.luz(); juego.cam.global_position=Vector3(8,70,110); juego.cam.look_at(Vector3(8,0,0)); await foto("p6")

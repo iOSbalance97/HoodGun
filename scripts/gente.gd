@@ -9,7 +9,7 @@ func suelta(p: Dictionary) -> void:
 	p.n.visible=false
 	if not guardados.has(p.m): guardados[p.m]=[]
 	guardados[p.m].append(p.n)
-func base(n: Humano, m: String) -> Dictionary: return {n=n,m=m,vivo=true,vida=40.0,a=-1,b=-1,k=0.0,v=randf_range(1.1,1.55),huye=0.0,vel=Vector3.ZERO,cae=0.0,poli=false,tiro=0.0,cruce=0,lado=randf_range(-.7,.7),ac=0.0,muerto=0.0}
+func base(n: Humano, m: String) -> Dictionary: return {n=n,m=m,vivo=true,esc=.14,vida=40.0,a=-1,b=-1,k=0.0,v=randf_range(1.1,1.55),huye=0.0,vel=Vector3.ZERO,cae=0.0,poli=false,tiro=0.0,cruce=0,lado=randf_range(-.7,.7),ac=0.0,muerto=0.0}
 func _physics_process(dt: float) -> void:
 	if juego==null or not juego.listo: return
 	var pj: Vector3=juego.foco(); t-=dt
@@ -25,7 +25,7 @@ func sembrar(pj: Vector3) -> void:
 	var c:=Vector2i((Vector2(pj.x,pj.z)/Red.C).floor())+Vector2i(randi_range(-1,1),randi_range(-1,1)); var l: Array=red.prej.get(c,[])
 	if l.is_empty(): return
 	var a: int=l.pick_random(); if red.psal[a].is_empty(): return
-	var w:=Vector3(red.pn[a].x,.14,red.pn[a].y); var d:=w.distance_to(pj)
+	var w:=Vector3(red.pn[a].x,.14+Red.alt(red.pn[a].x,red.pn[a].y),red.pn[a].y); var d:=w.distance_to(pj)
 	if d<22 or d>105 or (d<60 and juego.ve(w)): return
 	var m: String=MOD.pick_random(); var n:=toma(m); n.azar(); n.global_position=w; var p:=base(n,m); p.a=a; elige(p,-1); lista.append(p)
 func elige(p: Dictionary, de: int) -> void:
@@ -39,12 +39,13 @@ func mover(p: Dictionary, dt: float, pj: Vector3) -> void:
 	var n: Humano=p.n; var d:=n.global_position.distance_to(pj)
 	if p.cae>0 or not p.vivo:
 		p.muerto+=dt if not p.vivo else 0.0; p.vel.y-=16*dt; n.global_position+=p.vel*dt
-		if n.global_position.y<.14: n.global_position.y=.14; p.vel=p.vel.lerp(Vector3.ZERO,minf(1,dt*5)); p.vel.y=0
+		var sy:=Red.alt3(n.global_position)
+		if n.global_position.y<sy+.14: n.global_position.y=sy+.14; p.vel=p.vel.lerp(Vector3.ZERO,minf(1,dt*5)); p.vel.y=0
 		n.rotation.x=lerp_angle(n.rotation.x,PI/2,minf(1,dt*7))
-		if n.global_position.y<.3: n.global_position.y=lerpf(n.global_position.y,.27,.5)
+		if n.global_position.y<sy+.3: n.global_position.y=lerpf(n.global_position.y,sy+.27,.5)
 		if p.vivo:
 			p.cae-=dt
-			if p.cae<=0: n.rotation.x=0; n.global_position.y=.14; p.huye=9.0
+			if p.cae<=0: n.rotation.x=0; n.global_position.y=sy+.14; p.huye=9.0
 		return
 	var q:=Vector2(n.global_position.x,n.global_position.z); var v:=0.0; var dirv:=Vector2.ZERO
 	if p.poli:
@@ -69,7 +70,7 @@ func mover(p: Dictionary, dt: float, pj: Vector3) -> void:
 	if v>0 and dirv.length()>.1:
 		var np:=q+dirv*v*dt
 		if (p.poli or p.huye>0) and juego.pared(n.global_position+Vector3(0,.9,0),Vector3(dirv.x,0,dirv.y)*.7): p.lado=-p.lado+randf_range(-1.2,1.2); var g:=dirv.rotated(PI/2*signf(p.lado+.01)); np=q+g*v*dt*.8
-		n.global_position=Vector3(np.x,lerpf(n.global_position.y,0.0 if p.cruce==1 and p.huye<=0 and not p.poli else .14,minf(1,dt*8)),np.y)
+		p.esc=lerpf(p.esc,0.0 if p.cruce==1 and p.huye<=0 and not p.poli else .14,minf(1,dt*8)); n.global_position=Vector3(np.x,Red.alt(np.x,np.y)+p.esc,np.y)
 	if dirv.length()>.1: n.rotation.y=lerp_angle(n.rotation.y,atan2(-dirv.x,-dirv.y),minf(1,dt*8))
 	p.ac+=dt; var paso:=0.0 if d<30 else (.05 if d<60 else .12)
 	if p.ac>=paso: n.animar(p.ac,v); p.ac=0.0

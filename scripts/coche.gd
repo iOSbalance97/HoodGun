@@ -54,6 +54,15 @@ func dano(n: float) -> void:
 		humo=CPUParticles3D.new(); var q:=QuadMesh.new(); q.size=Vector2(.9,.9); var m:=StandardMaterial3D.new(); m.albedo_texture=Sonido.suave(); m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo=true; m.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES; q.material=m; humo.mesh=q
 		humo.amount=22; humo.lifetime=1.6; humo.direction=Vector3.UP; humo.spread=18; humo.initial_velocity_min=1; humo.initial_velocity_max=2.4; humo.gravity=Vector3(0,.8,0); humo.color=Color(.12,.12,.12,.45); humo.position=Vector3(0,1,-larg/2+.6); add_child(humo)
 	if vida<=0 and not quemado: quemado=true; caja.set_instance_shader_parameter("pintura",Color(.02,.02,.02)); juego.explota(self)
+## Inclina el coche y apoya cada rueda en el terreno (tráfico: sin rayos)
+func postura(dt: float) -> void:
+	var hs:=[]
+	for i in 4: var w: Vector3=to_global(Vector3(ruedas[i][0].position.x,0,ruedas[i][0].position.z)); hs.append(Red.alt3(w))
+	apoya(hs,dt,Vector2.ZERO)
+func apoya(hs: Array, dt: float, ex: Vector2) -> void:
+	suelo_n=(hs[0]+hs[1]+hs[2]+hs[3])/4; var pit: float=((hs[0]+hs[1])-(hs[2]+hs[3]))/2/2.7; var rol: float=((hs[0]+hs[2])-(hs[1]+hs[3]))/2/1.5
+	incl=incl.lerp(Vector2(pit+ex.x,rol+ex.y),minf(1,dt*7)); cuerpo.rotation.x=incl.x; cuerpo.rotation.z=incl.y
+	for i in 4: ruedas[i][0].position.y=lerpf(ruedas[i][0].position.y,DAT[tipo][2]+clampf(hs[i]-suelo_n,-.45,.45),minf(1,dt*14))
 func conducir(dt: float) -> void:
 	var d: Array=DAT[tipo]; var vmax: float=d[5]; var ac: float=d[6]
 	if quemado: gas=0;freno=0
@@ -80,13 +89,12 @@ func conducir(dt: float) -> void:
 			var n=(q-c[0]).normalized(); global_position+=Vector3(n.x,0,n.y)*c[1]; var im=-(velocity.x*n.x+velocity.z*n.y)
 			if im>1: vel*=.12 if im>4 else .6; lat*=.3
 			if im>4: juego.choque(self,im); dano(im*im*.05)
-	var sus:=0.0; var hs:=[]
+	var hs:=[]
 	var es:=get_world_3d().direct_space_state
 	for i in 4:
-		var w: Vector3=to_global(Vector3(ruedas[i][0].position.x,0,ruedas[i][0].position.z)); var ry:=PhysicsRayQueryParameters3D.create(w+Vector3(0,1.1,0),w-Vector3(0,1.5,0),1); var r:=es.intersect_ray(ry); var y: float=r.position.y if r and r.normal.y>.6 and r.position.y<global_position.y+.6 else 0.0
-		hs.append(y); sus+=y
-	suelo_n=sus/4; var pit: float=((hs[0]+hs[1])-(hs[2]+hs[3]))/2/2.7; var rol: float=((hs[0]+hs[2])-(hs[1]+hs[3]))/2/1.5
-	incl=incl.lerp(Vector2(pit+clampf(f*.0032,-.05,.04),rol+clampf(om*vel*.0042,-.07,.07)),minf(1,dt*7)); cuerpo.rotation.x=incl.x; cuerpo.rotation.z=incl.y
+		var w: Vector3=to_global(Vector3(ruedas[i][0].position.x,0,ruedas[i][0].position.z)); var ry:=PhysicsRayQueryParameters3D.create(w+Vector3(0,1.3,0),w-Vector3(0,2.0,0),1); var r:=es.intersect_ray(ry); var y: float=r.position.y if r and r.normal.y>.6 and r.position.y<global_position.y+.8 else Red.alt3(w)
+		hs.append(y)
+	apoya(hs,dt,Vector2(clampf(f*.0032,-.05,.04),clampf(om*vel*.0042,-.07,.07)))
 	rodar(dt,vel,-giro*.5)
 	if motor:
 		var mr:=fmod(absf(vel),13.0)/13.0; motor.pitch_scale=lerpf(motor.pitch_scale,.7+mr*1.15+gas*.25,minf(1,dt*9)); motor.volume_db=-9+gas*5
@@ -102,4 +110,4 @@ var empuje:=Vector3.ZERO
 func golpeado(v: Vector3, imp: float) -> void: empuje=v; dano(imp*imp*.04)
 func inercia(dt: float) -> bool:
 	if empuje.length()<.3: return false
-	velocity=empuje; velocity.y=0; move_and_slide(); empuje=empuje.lerp(Vector3.ZERO,minf(1,dt*2.4)); return true
+	velocity=empuje; velocity.y=0; move_and_slide(); global_position.y=Red.alt3(global_position); postura(dt); empuje=empuje.lerp(Vector3.ZERO,minf(1,dt*2.4)); return true

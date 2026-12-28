@@ -23,6 +23,7 @@ def analiza(c,t,val,lo,hi,n,calle=True):
         return R
     lum=c[ok].astype(float).mean(1);so=float(np.clip((128-np.percentile(lum,62))/70,0,1));R['sombra']=so      # luz de sombra -> luz neutra
     c=np.clip(c.astype('f4')*(1+.75*so)*np.array([1-.24*so,1-.03*so,1+.13*so],'f4'),0,255).astype(np.uint8)
+    R['img']=c;R['ok']=ok
     base=np.percentile(tt[ok],30);d=np.where(ok,tt-base,0);d=cv2.medianBlur(d.astype('f4'),5)
     cc=c.copy();cc[~ok]=np.median(c[ok],0)
     lab=cv2.cvtColor(cc,cv2.COLOR_BGR2LAB).astype('f4');sm=cv2.resize(cc,(max(4,w//2),max(4,h//2)),interpolation=cv2.INTER_AREA);k=min(35,(min(sm.shape[:2])-1)//2*2+1);k=max(3,k)
@@ -98,8 +99,10 @@ def analiza(c,t,val,lo,hi,n,calle=True):
                 x,y,bw,bh,ar=st[z];A,B_=bw/P,bh/P
                 if not(.42<=A<=4.2 and .45<=B_<=2.75) or x<3 or x+bw>w-3: continue
                 r_=ar/(bw*bh)
-                if r_<.66 or A/B_>4: continue
-                m_=la_[y:y+bh,x:x+bw]==z;con=float(de[y:y+bh,x:x+bw][m_].mean());yb=hi-(y+bh)/P;yt=hi-y/P;q=max(1,min(pl,int(math.ceil((.5*(yb+yt)-f0)/fh))))
+                if r_<.72 or A/B_>4: continue
+                m_=la_[y:y+bh,x:x+bw]==z;con=float(de[y:y+bh,x:x+bw][m_].mean())
+                if con<15*(1-.45*so): continue
+                yb=hi-(y+bh)/P;yt=hi-y/P;q=max(1,min(pl,int(math.ceil((.5*(yb+yt)-f0)/fh))))
                 nat=math.exp(-((A-1.25)/1.3)**2)*.25+math.exp(-((B_-1.35)/.8)**2)*.25;cand.append((r_+nat+min(con,40)/60,x/P,yb,(x+bw)/P,yt,q))
     cand.sort(reverse=True);caj=[]
     for e in cand:
@@ -121,7 +124,7 @@ def analiza(c,t,val,lo,hi,n,calle=True):
         y0=float(np.clip(y0,.05,1.6));y0=.08 if y0<.38 else y0;y1=float(np.clip(y1,max(y0+.6,1.75 if x1-x0>.8 else 1.3),2.65))
         if x1-x0<.4: continue
         if any(min(x1,u[1])-max(x0,u[0])>-.12 and u[2]&pis for u in usa): continue
-        falta={q for q in range(2,pl+1) if q not in pis and (len(pis)>=max(2,(pl-1)*.5) or ok[fila(min(lin(q),H+lo)):fila(lin(q-1)),int(x0*P):max(int(x1*P),int(x0*P)+1)].mean()<.4 and len(pis)>=1)}
+        falta={q for q in range(2,pl+1) if q not in pis and (ok[fila(min(lin(q),H+lo)):fila(lin(q-1)),int(x0*P):max(int(x1*P),int(x0*P)+1)].mean()<.4 and len(pis)>=2)}
         if len(g)==1 and pl>3 and R['sombra']>.45: continue
         if any(min(x1,u[1])-max(x0,u[0])>-.4 and u[2]&pis and (x1-x0)<.75 for u in usa): continue
         chi=y1-y0<1.0;fil_.sort(key=lambda e:abs(e[0]-y0)+abs(e[1]-y1));m_=[e for e in fil_ if e[2]==chi]

@@ -14,9 +14,9 @@ func andar(dt: float) -> void:
 		if e.salta: velocity.y=6.3; cuerpo.aire=1
 		else: cuerpo.aire=0
 	move_and_slide()
-	if global_position.y<-3: global_position.y=1.5
+	if global_position.y<Red.alt3(global_position)-1.5: global_position.y=Red.alt3(global_position)+1.0
 	var c: Array=juego.ciudad.choque_poste(Vector2(global_position.x,global_position.z),.28)
-	if c.size() and global_position.y<1.0: var n: Vector2=(Vector2(global_position.x,global_position.z)-c[0]).normalized(); global_position+=Vector3(n.x,0,n.y)*c[1]
+	if c.size() and global_position.y<Red.alt3(global_position)+1.0: var n: Vector2=(Vector2(global_position.x,global_position.z)-c[0]).normalized(); global_position+=Vector3(n.x,0,n.y)*c[1]
 	v=Vector2(velocity.x,velocity.z).length()
 	if ap: cuerpo.rotation.y=lerp_angle(cuerpo.rotation.y,yaw,minf(1,dt*16))
 	elif m.length()>.1: cuerpo.rotation.y=lerp_angle(cuerpo.rotation.y,atan2(-d.x,-d.z),minf(1,dt*11))

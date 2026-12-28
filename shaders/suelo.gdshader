@@ -7,7 +7,7 @@ uniform sampler2D ruido: filter_linear_mipmap, repeat_enable;
 uniform sampler2D reflejo: source_color, filter_linear, repeat_disable;
 uniform float con_reflejo=0.0;
 uniform sampler2D cenital: source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float con_cenital=0.;uniform vec2 origen;uniform bool tejado=false;
+uniform float con_cenital=0.;uniform vec2 origen;uniform bool tejado=false;uniform float plano=0.;
 varying vec3 wp; varying vec3 wn; varying flat float capa;
 const float ESC[10]={.22,.55,.5,.4,.18,.35,.3,.4,.45,.3};
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;wn=NORMAL;capa=UV.x;}
@@ -27,15 +27,15 @@ void fragment(){
 		vec3 g=mix(vec3(1.),texture(tc,u).rgb/max(textureLod(tc,u,8.).rgb,vec3(.04)),.55*clamp(1.-length(wp-CAMERA_POSITION_WORLD)/30.,0.,1.));
 		a=mix(a,min(pow(q.rgb,vec3(1.25))*g*(tejado?.85:.74),vec3(.7)),k);}
 	vec3 N=normalize(T*nm.x*.9+Bi*nm.y*.9+wn*max(nm.z,.2)); vec3 emi=vec3(0);
-	if(wn.y>.9&&mojado>.01&&wp.y<.3){
+	if(wn.y>.9&&mojado>.01&&!tejado){
 		float ch=smoothstep(.56,.70,med.r*.45+mac.g*.4+texture(ruido,wp.xz*.31).b*.15)*step(float(l),2.5)*mojado;
 		float hum=mojado*(l<3?1.:.5);
 		a*=mix(1.,.66,hum);ru=mix(ru,ru*.45,hum);
-		ru=mix(ru,.04,ch);N=normalize(mix(N,vec3(0,1,0),ch));
+		ru=mix(ru,.04,ch);N=normalize(mix(N,wn,ch));
 		if(con_reflejo>.5){
 			vec3 V=(INV_VIEW_MATRIX*vec4(VIEW,0.)).xyz;float fr=.06+.94*pow(1.-clamp(V.y,0.,1.),4.);
 			vec2 s=vec2(SCREEN_UV.x,1.-SCREEN_UV.y)+N.xz*.03;
-			vec3 rf=texture(reflejo,s).rgb;float k=fr*(ch+hum*.16);emi=rf*k;a*=1.-k;
+			vec3 rf=texture(reflejo,s).rgb;float k=fr*(ch+hum*.16)*(1.-smoothstep(.25,1.1,abs(wp.y-plano)));emi=rf*k;a*=1.-k;
 		}
 	}
 	ALBEDO=a;ROUGHNESS=ru;AO=arm.r;METALLIC=0.;SPECULAR=.4;EMISSION=emi;

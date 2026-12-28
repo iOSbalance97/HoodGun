@@ -61,13 +61,12 @@ void fragment(){
 		if(baja>.5&&tipo==0&&en<.5&&UV.y<.33&&pl>2.5){base=vec3(.36,.35,.34)*mix(.7,1.1,man);ru=.5;}
 	}else if(UV.y>=pl&&pl>.5){base=mix(base,vec3(.6,.58,.54),step(wp.y,-1.));}
 	if(con_foto>.5){
-		vec4 f=texture(foto,fuv);float k=smoothstep(.12,.55,f.a);float lum=dot(f.rgb,vec3(.3,.6,.1));
+		vec4 f=texture(foto,fuv);float k=smoothstep(.05,.95,f.a);float lum=dot(f.rgb,vec3(.3,.6,.1));
 		vec2 cl=floor(UV);float osc=1.-smoothstep(.03,.12,lum);vec2 cc=UV-cl;float enc=step(.55,h(cl*1.7+sem*53.))*noche*step(UV.y,pl)*step(1.,UV.y)*step(.5,pl)*smoothstep(.12,.2,cc.x)*smoothstep(.88,.8,cc.x)*smoothstep(.2,.28,cc.y)*smoothstep(.9,.82,cc.y);
 		vec3 grano=mix(vec3(1.),texture(tc,u).rgb/max(textureLod(tc,u,8.).rgb,vec3(.05)),.35*clamp(1.-length(wp-CAMERA_POSITION_WORLD)/25.,0.,1.));
 		base=mix(base,f.rgb*grano,k);emi=mix(emi,vec3(1.,.66,.36)*osc*enc*.8,k);ru=mix(ru,mix(.8,.18,osc),k);sp=mix(sp,.45,k);me*=1.-k;
 		N=normalize(mix(N,normalize(T*nm.x*.35+vec3(0,1,0)*nm.y*.35+wn),k));
 	}
-	base*=mix(con_foto>.5?.85:.55,1.,smoothstep(0.,1.4,wp.y));
 	if(pendientes>.5)base=mix(base,vec3(1.,.1,.55),.45*(con_foto>.5?1.-smoothstep(.12,.55,texture(foto,fuv).a):step(.5,pl)));
 	ALBEDO=base;ROUGHNESS=ru;METALLIC=me;SPECULAR=sp;AO=arm.r;EMISSION=emi;
 	NORMAL=normalize((VIEW_MATRIX*vec4(N,0.)).xyz);

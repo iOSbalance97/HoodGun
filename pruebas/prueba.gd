@@ -85,7 +85,7 @@ func plaza() -> void:
 	for v in L:
 		juego.jug.global_position=juego.acera(v[1])+Vector3(0,.4,0); await espera(.6); await vista(v[0],juego.foco(),v[2],v[3],v[4],v[5])
 	juego.set_process(false); juego.hora=11.0; juego.moj_q=0; juego.mojado=0; juego.luz(); juego.hud.visible=false; juego.jug.visible=false
-	for v in[["q1",Vector3(6,3,24),Vector3(-12,6,2)],["q2",Vector3(2,3.5,8),Vector3(38,5,-12)],["q4",Vector3(0,22,30),Vector3(30,2,-30)],["q5",Vector3(120,60,-60),Vector3(260,0,-160)],["q6",Vector3(0,60,-150),Vector3(0,0,-300)]]:
-		juego.cam.global_position=v[1]; juego.cam.look_at(v[2]); await foto(v[0])
+	for v in[["q0",Vector3(8,3,-52),Vector3(-20,6,-75)],["q1",Vector3(-22,3,-30),Vector3(-40,7,-62)],["q2",Vector3(8,3,-52),Vector3(-20,6,-75)],["q3",Vector3(-6.0,2,-162.0),Vector3(17.0,2,-251.0)],["q4",Vector3(17.0,2,-251.0),Vector3(-6.0,2,-162.0)]]:
+		juego.cam.global_position=v[1]+Vector3(0,Red.alt3(v[1]),0); juego.cam.look_at(v[2]+Vector3(0,Red.alt3(v[2]),0)); await foto(v[0])
 	juego.hud.visible=true; juego.jug.visible=true
 	juego.set_process(false); juego.hora=12; juego.moj_q=0; juego.mojado=0; juego.luz(); juego.cam.global_position=Vector3(8,70,110); juego.cam.look_at(Vector3(8,0,0)); await foto("p6")

@@ -10,7 +10,23 @@ var astar:=AStar2D.new(); var libre:=AStar2D.new(); var todo:=[]
 var parques: Array=[]
 const C:=100.0
 const BARRIOS:=[["Casco de Villa de Vallecas",-34,120],["Santa Eugenia",1040,-480],["Ensanche de Vallecas",1858,1420],["Ensanche de Vallecas",1300,1000],["Ensanche de Vallecas",2500,2100],["La Gavia",300,1450],["Congosto",220,800],["Palomeras",-1900,-900],["Mercamadrid",-1900,1700],["Los Berrocales",3500,415],["Polígono de Vallecas",-700,2300]]
+## Relieve: cota del terreno en cualquier punto (misma rejilla triangular con la que se cortan las calles)
+static var _k:=PackedInt32Array(); static var _g:=PackedFloat32Array()
+static func alt(x: float, z: float) -> float:
+	if _g.is_empty(): return 0.0
+	var n:=_k[2]; var u:=clampf((x-_k[0])/_k[4],0,n-1.001); var v:=clampf((z-_k[1])/_k[4],0,_k[3]-1.001); var i:=int(u); var j:=int(v); u-=i; v-=j
+	var o:=j*n+i; var q:=_g[o]; var d:=_g[o+n+1]
+	if u>=v: return q+(_g[o+1]-q)*u+(d-_g[o+1])*v
+	return q+(_g[o+n]-q)*v+(d-_g[o+n])*u
+static func alt3(p: Vector3) -> float: return alt(p.x,p.z)
+static func normal(x: float, z: float, r:=6.0) -> Vector3: return Vector3(alt(x-r,z)-alt(x+r,z),2*r,alt(x,z-r)-alt(x,z+r)).normalized()
+static func leer_relieve() -> void:
+	_g.clear()
+	if not FileAccess.file_exists("res://mapa/alto.bin"): return
+	var f:=FileAccess.open("res://mapa/alto.bin",FileAccess.READ); _k=f.get_buffer(20).to_int32_array(); f.get_float(); var b:=f.get_buffer(f.get_length()-24); _g.resize(_k[2]*_k[3])
+	for i in _g.size(): _g[i]=b.decode_s16(i*2)*.01
 func cargar() -> void:
+	leer_relieve()
 	var f:=FileAccess.open("res://mapa/red.bin",FileAccess.READ); var n:=f.get_32()
 	var j: Dictionary=JSON.parse_string(f.get_buffer(f.get_length()-4).decompress(n,FileAccess.COMPRESSION_DEFLATE).get_string_from_utf8())
 	for p in j.nodos: nodos.append(Vector2(p[0],p[1]))

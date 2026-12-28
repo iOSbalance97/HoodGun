@@ -32,7 +32,7 @@ func preparar() -> void:
 	hilo.start(bucle)
 	ruido=load("res://texturas/ruido.png")
 	for n in["suelo","muro"]: mat[n]=sm(n,{tc=load("res://texturas/%s_color.jpg"%n),tn=load("res://texturas/%s_normal.jpg"%n),ta=load("res://texturas/%s_arm.jpg"%n),ruido=ruido})
-	mat.techo=mat.suelo.duplicate(); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.pieza=sm("pieza",{ruido=ruido}); mat.detalle=mat.pieza; mat.jamba=mat.muro; mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
+	mat.techo=mat.suelo.duplicate(); mat.techo.set_shader_parameter("tejado",true); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.pieza=sm("pieza",{ruido=ruido}); mat.detalle=mat.pieza; mat.jamba=mat.muro; mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
 	mat.obj=sm("objeto"); mat.toldo=sm("objeto",{modo=1}); mat.contenedor=sm("objeto",{modo=2}); mat.semaforo=sm("objeto",{modo=3}); mat.cocheM=sm("coche",{multi=true})
 	mat.corteza=sm("corteza",{tex=load("res://texturas/corteza_color.jpg")})
 	mat.hojas_arbol=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(1,1,1)}); mat.hojas_pino=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.45,.62,.42)}); mat.hojas_cipres=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.38,.5,.34)})
@@ -127,6 +127,7 @@ func multi(f: PackedFloat32Array, q: String, tipo: int) -> MultiMesh:
 		var e:=1.0 if tipo>=0 else f[i+4]
 		var giro: float=f[i+3]+(PI if tipo>=0 else 0.0)
 		var bs:=Basis(Vector3.UP,giro); bs=bs.scaled_local(Vector3(e,1,1) if q=="toldo" else Vector3(e,e,e))
+		if tipo>=0 or q=="mancha": bs=Basis(Quaternion(Vector3.UP,Red.normal(f[i],f[i+2],2.5 if tipo>=0 else 7.0)))*bs
 		m.set_instance_transform(j,Transform3D(bs,Vector3(f[i],f[i+1],f[i+2])))
 		m.set_instance_custom_data(j,PINT[int(f[i+5]*7.99)] if tipo>=0 else Color(f[i+5],0,0,0)); j+=1
 	return m
@@ -159,7 +160,7 @@ func montar(l: Dictionary) -> void:
 			poner(n,l.mm[q],mallas[base],mat.get(base,mat.obj),VER[base],3 if base in["farola","semaforo","parada","metro"] else 1)
 			if base=="farola":
 				var h:=poner(n,multi(l.inst[q],q,-1),mallas.haz,mat.haz,90.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; h.add_to_group("haces")
-				h=poner(n,multi(l.inst[q],q,-1),mallas.mancha,mat.mancha,300.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				h=poner(n,multi(l.inst[q],"mancha",-1),mallas.mancha,mat.mancha,300.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for q in l.inst:
 		if q in["farola","semaforo","arbol","pino","cipres","contenedor","banco","parada","fuente"]:
 			var f: PackedFloat32Array=l.inst[q]

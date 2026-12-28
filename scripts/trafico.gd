@@ -28,7 +28,7 @@ func sembrar(pj: Vector3, pol: bool) -> void:
 	for n in 10:
 		var a: int=l.pick_random(); var e: Array=red.ar[a]
 		if red.lon[a]<14 or (e[10]==5 and randf()<.85): continue
-		var s:=1 if e[3]==1 or randf()<.5 else -1; var d:=randf()*red.lon[a]; var ca:=randi()%4; var q:=red.en(a,s,d,ca); var w:=Vector3(q[0].x,0,q[0].y); var dd:=w.distance_to(pj)
+		var s:=1 if e[3]==1 or randf()<.5 else -1; var d:=randf()*red.lon[a]; var ca:=randi()%4; var q:=red.en(a,s,d,ca); var w:=Vector3(q[0].x,Red.alt(q[0].x,q[0].y),q[0].y); var dd:=w.distance_to(pj)
 		if dd<(70 if pol else 95) or dd>(170 if pol else 290) or (dd<(90 if pol else 190) and juego.ve(w)): continue
 		var libre:=true
 		for o in autos: if o.c.global_position.distance_to(w)<11: libre=false; break
@@ -36,7 +36,7 @@ func sembrar(pj: Vector3, pol: bool) -> void:
 		var tx:=not pol and randf()<.09; if pol: 
 			var r:=red.ruta(q[0],p,true); if r.size()<2: continue
 		var c:=nuevo("berlina" if pol or tx else Ciudad.COCHES.pick_random(),Ciudad.PINT.pick_random(),2 if pol else (1 if tx else 0))
-		c.global_position=w; c.rotation.y=atan2(-q[1].x,-q[1].y); c.suelo_n=0
+		c.global_position=w; c.rotation.y=atan2(-q[1].x,-q[1].y); c.suelo_n=w.y
 		if pol and red.ar[a][3]==0 and Vector2(q[1]).dot((p-q[0]).normalized())<0: c.rotation.y+=PI
 		autos.append({c=c,a=a,s=s,d=d,ca=ca,v=5.0,pol=pol,ruta=PackedVector2Array(),ir=0,tr=0.0,par=0.0,sal=Vector2.ZERO,mz=0.0,susto=0.0,bajado=false})
 		if pol: c.sirena(true)
@@ -72,7 +72,7 @@ func mover(a: Dictionary, dt: float, pj: Vector3) -> void:
 	var d2:=obj-yo; var dd:=d2 if d2.length()>.02 else fr*.01
 	var ang:=atan2(-lerpf(dd.x,q[1].x,.5),-lerpf(dd.y,q[1].y,.5)) if a.mz>0 else atan2(-q[1].x,-q[1].y)
 	var g:=wrapf(ang-c.rotation.y,-PI,PI); if a.v>.2: c.rotation.y+=g*minf(1,dt*(2.2+a.v*.45))
-	c.global_position=Vector3(obj.x,lerpf(c.global_position.y,0,.2),obj.y); c.rodar(dt,a.v,clampf(g*1.5,-.5,.5)); c.vel=a.v; c.velocity=Vector3(fr.x,0,fr.y)*a.v
+	c.global_position=Vector3(obj.x,Red.alt(obj.x,obj.y),obj.y); c.postura(dt); c.rodar(dt,a.v,clampf(g*1.5,-.5,.5)); c.vel=a.v; c.velocity=Vector3(fr.x,0,fr.y)*a.v
 	a.tr-=dt
 	if a.tr<0: a.tr=.3; c.luces(1.0 if juego.noche>.35 else 0.0,1.0 if fren or a.v<.1 else 0.0)
 func delante(yo: Vector2, fr: Vector2, o: Vector3, m: float) -> float:

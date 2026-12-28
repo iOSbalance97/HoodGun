@@ -3,3 +3,5 @@
 __pycache__/
 android/
 fotos/
+mapa/alto.bin
+mapa/barrio.txt

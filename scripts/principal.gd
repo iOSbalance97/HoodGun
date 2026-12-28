@@ -27,7 +27,7 @@ func mundo() -> void:
 func acera(p: Vector3) -> Vector3:
 	var m:=1e9; var o:=p; var c:=Vector2i((Vector2(p.x,p.z)/Red.C).floor())
 	for x in range(-2,3): for y in range(-2,3): for a in red.prej.get(c+Vector2i(x,y),[]): var d: float=red.pn[a].distance_to(Vector2(p.x,p.z)); if d<m: m=d; o=Vector3(red.pn[a].x,.3,red.pn[a].y)
-	return o
+	o.y+=Red.alt3(o); return o
 func en_coche() -> bool: return coche!=null
 func foco() -> Vector3: return coche.global_position if coche else jug.global_position
 func rumbo() -> float: return coche.rotation.y if coche else jug.cuerpo.rotation.y
@@ -118,7 +118,7 @@ func _physics_process(dt: float) -> void:
 	else: calor=maxf(0,calor-dt*.05)
 	arresto=maxf(0,arresto-dt*.5); if jug.vida<100 and estrellas==0: jug.vida=minf(100,jug.vida+dt*1.5)
 func asentar() -> void:
-	jug.global_position.y=1.0; cam_y=rumbo()
+	jug.global_position.y=Red.alt3(jug.global_position)+1.0; cam_y=rumbo()
 func _process(dt: float) -> void:
 	if not listo: return
 	if not get_tree().paused: hora=fmod(hora+dt/75.0,24)
@@ -140,7 +140,7 @@ func luz() -> void:
 		l.sort_custom(func(u,v): return u[0]<v[0])
 	for i in luces.size():
 		luces[i].visible=i<l.size() and i<[3,5,7][calidad]
-		if luces[i].visible: luces[i].position=Vector3(l[i][1].x,6.6,l[i][1].y); luces[i].light_energy=5.0*noche*smoothstep(46,30,l[i][0])
+		if luces[i].visible: luces[i].position=Vector3(l[i][1].x,6.6+Red.alt(l[i][1].x,l[i][1].y),l[i][1].y); luces[i].light_energy=5.0*noche*smoothstep(46,30,l[i][0])
 func camara(dt: float) -> void:
 	cam_quieta-=dt; var ob: Vector3; var dist: float; var ap: bool=jug.arma and ent.apunta and not coche
 	if coche:
@@ -151,9 +151,11 @@ func camara(dt: float) -> void:
 		var lado:=Vector3(.62 if ap else .38,0,0).rotated(Vector3.UP,cam_y); ob=jug.global_position+Vector3(0,1.62,0)+lado; dist=1.75 if ap else 3.5; cam.fov=lerpf(cam.fov,48.0 if ap else 62.0,minf(1,dt*8))
 	cam_d=lerpf(cam_d,dist,minf(1,dt*7)); var b:=Basis.from_euler(Vector3(cam_x,cam_y,0)); var fin:=ob+b.z*cam_d; var r:=rayo(ob,fin+b.z*.25); var q:=fin
 	if r: q=ob+b.z*maxf(.35,ob.distance_to(r.position)-.3)
-	q.y=maxf(q.y,.35); tiembla=maxf(0,tiembla-dt*1.8); q+=Vector3(randf()-.5,randf()-.5,randf()-.5)*tiembla*.35; cam.global_transform=Transform3D(b,q)
+	q.y=maxf(q.y,Red.alt3(q)+.35); tiembla=maxf(0,tiembla-dt*1.8); q+=Vector3(randf()-.5,randf()-.5,randf()-.5)*tiembla*.35; cam.global_transform=Transform3D(b,q)
 func reflejo() -> void:
-	var t:=cam.global_transform; var y:=.04; t.origin.y=2*y-t.origin.y; var f:=func(v: Vector3): return Vector3(v.x,-v.y,v.z)
+	var t:=cam.global_transform; var y:=Red.alt3(foco())+.04; for w in ciudad.suelos: var m=w.get_ref(); if m: m.set_shader_parameter("plano",y)
+	for m in["suelo","agua"]: ciudad.mat[m].set_shader_parameter("plano",y)
+	t.origin.y=2*y-t.origin.y; var f:=func(v: Vector3): return Vector3(v.x,-v.y,v.z)
 	t.basis=Basis(f.call(t.basis.x),-f.call(t.basis.y),f.call(t.basis.z)); cam_r.global_transform=t; cam_r.fov=cam.fov
 func poner_calidad(q: int) -> void:
 	calidad=q; ciudad.radio=[2,3,4][q]; get_viewport().scaling_3d_scale=[.55,.7,.9][q]; trafico.tope=[14,22,30][q]; gente.tope=[14,24,34][q]; sol.directional_shadow_max_distance=[60,120,170][q]; vp.size=[Vector2i(320,148),Vector2i(480,222),Vector2i(720,332)][q]; reflejos()
@@ -185,7 +187,7 @@ func subir_bajar(forzar:=false) -> void:
 	var c:=trafico.cercano(jug.global_position,3.6); var ap:=ciudad.aparcado(jug.global_position,3.6)
 	if c==null and ap.is_empty(): return
 	if c==null or (ap.size() and ap[3].origin.distance_to(jug.global_position)<c.global_position.distance_to(jug.global_position)):
-		ciudad.quitar(ap); c=trafico.nuevo(Ciudad.COCHES[int(String(ap[1]).substr(5))],Color(ap[4].r,ap[4].g,ap[4].b),0); c.global_transform=Transform3D(ap[3].basis.orthonormalized(),ap[3].origin); trafico.sueltos.append(c); if testigos(18): delito(.6)
+		ciudad.quitar(ap); c=trafico.nuevo(Ciudad.COCHES[int(String(ap[1]).substr(5))],Color(ap[4].r,ap[4].g,ap[4].b),0); c.global_transform=Transform3D(Basis(Vector3.UP,atan2(ap[3].basis.z.x,ap[3].basis.z.z)),ap[3].origin); trafico.sueltos.append(c); if testigos(18): delito(.6)
 	elif not trafico.sueltos.has(c):
 		var pol:=c.clase==2; trafico.sacar(c); c.sirena(false); var h:=gente.toma("hombre"); h.azar(); h.global_position=c.to_global(Vector3(-c.anc/2-1.0,.14,.3)); var p:=gente.base(h,"hombre"); p.a=0;p.huye=12.0; gente.lista.append(p); delito(2.2 if pol else 1.0)
 	coche=c; jug.coche=c; c.empuje=Vector3.ZERO; c.ocupar(jug); jug.visible=false; jug.collision_layer=0; Sonido.suena(self,"puerta",c.global_position,-4); cam_quieta=0
@@ -225,7 +227,7 @@ func detener(dt: float) -> void:
 func revivir() -> void:
 	hud.gran=""; jug.vida=100; dinero=maxi(0,dinero-80); balas=maxi(balas,30); arresto=0; jug.arma=false; tac.clear(); viaja(SITIOS[0])
 func dinero_en(p: Vector3) -> void:
-	var b:=MeshInstance3D.new(); var m:=BoxMesh.new(); m.size=Vector3(.32,.03,.16); var s:=StandardMaterial3D.new(); s.albedo_color=Color(.25,.6,.3); s.emission_enabled=true; s.emission=Color(.1,.6,.2); m.material=s; b.mesh=m; add_child(b); b.global_position=Vector3(p.x,.45,p.z); billetes.append(b)
+	var b:=MeshInstance3D.new(); var m:=BoxMesh.new(); m.size=Vector3(.32,.03,.16); var s:=StandardMaterial3D.new(); s.albedo_color=Color(.25,.6,.3); s.emission_enabled=true; s.emission=Color(.1,.6,.2); m.material=s; b.mesh=m; add_child(b); b.global_position=Vector3(p.x,.45+Red.alt3(p),p.z); billetes.append(b)
 func choque(c: Coche, i: float) -> void:
 	Sonido.suena(self,"choque",c.global_position,clampf(i-14,-12,4)); chispa(c.global_position-c.global_basis.z*c.larg*.5+Vector3(0,.6,0),Color(1,.75,.35),14); if c==coche: tiembla=clampf(i*.05,0,.8)
 func explota(c: Coche) -> void:

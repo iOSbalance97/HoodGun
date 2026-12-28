@@ -88,3 +88,17 @@ def arboles(c,h,x0,z0,T):
     v=((2*G_-R_-B_)>14)&(H>2.3)&(H<26);v=cv2.morphologyEx(v.astype(np.uint8),cv2.MORPH_OPEN,np.ones((3,3),np.uint8));D=cv2.distanceTransform(v,cv2.DIST_L2,3)
     F=gaussian_filter(H*v,1.4)+gaussian_filter(D,1)*.6;mx=cv2.dilate(F.astype('f4'),np.ones((7,7)));y,x=np.where((F>=mx-1e-4)&(v>0)&(D>1.2));e=T/m
     return [((X+.5)*e+x0,(Y+.5)*e+z0,float(H[Y,X]),float(D[Y,X]*e)) for Y,X in zip(y,x)]
+
+def parches(m,g,muros,ppm=14.,d0=1.7):
+    """color, relieve (+ hacia la calle) y validez de cada muro, sin empaquetar"""
+    O=[];D=[];I=[]
+    for k,(a,q,n,lo,hi) in enumerate(muros):
+        w=max(3,min(3000,int(math.dist(a,q)*ppm)));h=max(3,int((hi-lo)*ppm));S,Tt=np.meshgrid((np.arange(w)+.5)/w,hi-(np.arange(h)+.5)/h*(hi-lo));S=S.ravel();Tt=Tt.ravel()
+        b=g(np.array([(a[0]+q[0])/2]),np.array([-(a[1]+q[1])/2]))[0]
+        O.append(np.c_[a[0]+(q[0]-a[0])*S+n[0]*d0,b+Tt,-(a[1]+(q[1]-a[1])*S+n[1]*d0)].astype('f4'));D.append(np.tile(np.array([-n[0],0,n[1]],'f4'),(len(S),1)));I.append((w,h))
+    O=np.concatenate(O);D=np.concatenate(D);C=[];Tm=[];K=[]
+    for z in range(0,len(O),4000000):
+        p,t,u,v,ok=m.rayos(O[z:z+4000000].astype(float),D[z:z+4000000]);ok&=t<d0+1.6;C.append(m.color(p,u,v,ok));Tm.append(np.where(ok,d0-t,np.nan));K.append(ok)
+    C=np.concatenate(C);Tm=np.concatenate(Tm);K=np.concatenate(K);o=0;R=[]
+    for w,h in I: n=w*h;R.append((C[o:o+n].reshape(h,w,3),Tm[o:o+n].reshape(h,w).astype('f4'),K[o:o+n].reshape(h,w)));o+=n
+    return R

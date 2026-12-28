@@ -32,7 +32,7 @@ func preparar() -> void:
 	hilo.start(bucle)
 	ruido=load("res://texturas/ruido.png")
 	for n in["suelo","muro"]: mat[n]=sm(n,{tc=load("res://texturas/%s_color.jpg"%n),tn=load("res://texturas/%s_normal.jpg"%n),ta=load("res://texturas/%s_arm.jpg"%n),ruido=ruido})
-	mat.techo=mat.suelo.duplicate(); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
+	mat.techo=mat.suelo.duplicate(); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.pieza=sm("pieza",{ruido=ruido}); mat.detalle=mat.pieza; mat.jamba=mat.muro; mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
 	mat.obj=sm("objeto"); mat.toldo=sm("objeto",{modo=1}); mat.contenedor=sm("objeto",{modo=2}); mat.semaforo=sm("objeto",{modo=3}); mat.cocheM=sm("coche",{multi=true})
 	mat.corteza=sm("corteza",{tex=load("res://texturas/corteza_color.jpg")})
 	mat.hojas_arbol=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(1,1,1)}); mat.hojas_pino=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.45,.62,.42)}); mat.hojas_cipres=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.38,.5,.34)})
@@ -140,12 +140,13 @@ func montar(l: Dictionary) -> void:
 	if l.fotos.has("f"): ml.foto=mat.muro.duplicate(); ml.foto.set_shader_parameter("foto",ImageTexture.create_from_image(l.fotos.f)); ml.foto.set_shader_parameter("con_foto",1.0)
 	if l.fotos.has("c"):
 		var ce:=ImageTexture.create_from_image(l.fotos.c)
-		for q in["suelo","techo"]: ml[q]=mat[q].duplicate(); ml[q].set_shader_parameter("cenital",ce); ml[q].set_shader_parameter("con_cenital",1.0); ml[q].set_shader_parameter("origen",Vector2(l.k)*T); ml[q].set_shader_parameter("tejado",q=="techo")
+		for q in["suelo"]: ml[q]=mat[q].duplicate(); ml[q].set_shader_parameter("cenital",ce); ml[q].set_shader_parameter("con_cenital",1.0); ml[q].set_shader_parameter("origen",Vector2(l.k)*T); ml[q].set_shader_parameter("tejado",false)
 		suelos.append(weakref(ml.suelo))
 	var n:=Node3D.new(); add_child(n); var z:={nodo=n,cuerpo=null,caras=l.caras,forma=l.forma,postes=[],mm={}}
 	for s in l.ms:
-		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,s[1],[],{},(Mesh.ARRAY_CUSTOM_RG_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if s[0]=="foto" else 0); am.surface_set_material(0,ml.get(s[0],mat.get(s[0],mat.muro))); var i:=MeshInstance3D.new(); i.mesh=am; i.layers=3 if s[0] in["muro","foto","techo"] else 1
-		i.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s[0] in["muro","foto","techo","seto"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(i)
+		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,s[1],[],{},(Mesh.ARRAY_CUSTOM_RG_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if s[0]=="foto" else 0); am.surface_set_material(0,ml.get(s[0],mat.get(s[0],mat.muro))); var i:=MeshInstance3D.new(); i.mesh=am; i.layers=3 if s[0] in["muro","foto","pieza","techo"] else 1
+		i.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s[0] in["muro","foto","pieza","techo","seto"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(i)
+		if s[0] in["detalle","jamba"]: i.visibility_range_end=290.0
 	for q in l.mm:
 		if l.mm[q]==null: continue
 		var base:=q as String

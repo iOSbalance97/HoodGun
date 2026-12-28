@@ -374,26 +374,47 @@ if ACT:
         def borde(P,b,n=None):     # cota del alero, un poco hacia dentro
             H=base(b)
             if not b['fiable']: return np.full(len(P),H)
-            P=np.asarray(P,float);Q=P-np.asarray(n)*.75 if n is not None else P;h=sobre(Q,b);h=np.where(np.isnan(h),H,h);return np.clip(h,H-3.2,H+3.2)
+            P=np.asarray(P,float);Q=P-np.asarray(n)*.75 if n is not None else P;h=sobre(Q,b);h=np.where(np.isnan(h),H,h);m_=np.median(h);h=np.clip(h,m_-1.5,m_+1.5);return np.clip(h,H-3.2,H+3.2)
         mu=[];dat=[]
         for i in por[(kx,ky)]:
             bi,a,q,nx,ny=aristas[i];b=B[bi];L=math.dist(a,q);ns=max(1,int(round(L/2.6)));pt=[a+(q-a)*k/ns for k in range(ns+1)];hh=borde(pt,b,(nx,ny))
             if ns>2: hh=np.array([np.median(hh[max(0,k-1):k+2]) for k in range(ns+1)])
+            if ns>2:             # sin muescas ni picos sueltos en la coronación
+                e_=np.pad(hh,2,'edge');mx=np.array([e_[k:k+5].max() for k in range(ns+1)]);e_=np.pad(mx,2,'edge');hh=np.array([e_[k:k+5].min() for k in range(ns+1)]);e_=np.pad(hh,1,'edge');mn=np.array([e_[k:k+3].min() for k in range(ns+1)]);e_=np.pad(mn,1,'edge');hh=np.array([e_[k:k+3].max() for k in range(ns+1)])
+            if hh.max()-hh.min()<.55: hh=np.full_like(hh,np.median(hh))
             low=0.
             for j in veci.get(i,()):
                 if j!=bi and B[j]['kind']!=9 and B[j]['real']: low=max(low,min(base(B[j]),float(np.min(borde([(a+q)/2],B[j],(-nx,-ny))))-.1))
             if low>=hh.max()-.15: continue
             mu.append((a,q,(nx,ny),low,float(hh.max())));dat.append((bi,pt,hh,low,L,i))
-        A,inf=PR.fachadas(M,g,mu);sm=np.zeros(3)
+        if os.environ.get('VOLCAR'):
+            import pickle;pickle.dump((mu,[(B[d[0]]['ref'],B[d[0]]['n'],B[d[0]]['y'],B[d[0]]['u'],d[4]) for d in dat],PR.parches(M,g,mu)),open(os.environ['VOLCAR']+f'_{kx}_{ky}.pkl','wb'));continue
+        import reconstruye as RC,construye as CO
+        pat=PR.parches(M,g,mu);an=[RC.analiza(*pat[k],mu[k][3],mu[k][4],B[dat[k][0]]['n']) for k in range(len(mu))]
+        cr=collections.defaultdict(list)       # color de cada edificio: el de sus paredes al sol
+        for k,r in enumerate(an):
+            if r['color'] is not None: cr[B[dat[k][0]]['ref']].append((float(np.mean(r['color']))*min(1,r['W']*r['H']/40)**.3,RC.balance(r['color']),r))
+        est={}
+        for ref,l in cr.items():
+            l.sort(key=lambda e:-e[0]);c0=CO.mezcla([(e[1],e[2]['W']*e[2]['H']*(1.15-e[2].get('sombra',0))) for e in l]);V_=[v for e in l for v in e[2]['ventanas'] if v['x1']-v['x0']>.7];rr=random.Random(h01(ref));md=lambda f,d:float(np.median([f(v) for v in V_])) if len(V_)>3 else d;q0=l[0][2]
+            est[ref]=dict(color=np.clip(c0*np.clip(150/max(60,c0.mean()),.85,1.5),20,240),paso=3.1,fh=q0.get('fh',3.),f0=max(.0,q0.get('f0',.3)),w=min(1.6,md(lambda v:v['x1']-v['x0'],1.25)),h=1.3,y0=.95,per=np.array([205,212,215.]),marco=rr.choice([(.72,.72,.70),(.72,.72,.70),(.10,.065,.045),(.30,.31,.32)]),cornisa=rr.choice([(.55,.53,.49),(.42,.40,.37),(.40,.22,.15)]))
+        dfl=dict(color=None,paso=3.1,fh=3.,f0=.3,w=1.25,h=1.3,y0=.95,per=np.array([205,212,215.]),marco=(.72,.72,.70),cornisa=(.5,.48,.45));nv=nt=0
         for k,(bi,pt,hh,low,L,i) in enumerate(dat):
-            b=B[bi];a,q,(nx,ny),lo,hi=mu[k];u0,v0,u1,v1,fr,med=inf[k];nor=(nx,0,-ny);nc=0 if L<2 or low>0 else max(1,round(L/3.1));seed=h01((b['ref'],round(a[0],1),round(a[1],1)))*.9+.05;pl=max(1,round(hi/3)) if nc else 0;uv2=(b['lay']+16*b['kind'],pl+seed);hp=hi/max(1,pl) if pl else 3.
-            tin=b['tint']; ns=len(pt)-1
-            for t in range(ns):
-                A_,B_=pt[t],pt[t+1];ha,hb=max(lo,hh[t]),max(lo,hh[t+1]);sa,sb=t/ns,(t+1)/ns
-                P_=[(A_[0],lo,-A_[1]),(A_[0],ha,-A_[1]),(B_[0],hb,-B_[1]),(B_[0],lo,-B_[1])];cu=[(sa*(nc or L/3),lo/hp),(sa*(nc or L/3),ha/hp),(sb*(nc or L/3),hb/hp),(sb*(nc or L/3),lo/hp)]
-                fu=[(u0+(u1-u0)*s_,v1-(v1-v0)*(h_-lo)/max(.01,hi-lo)) for s_,h_ in((sa,lo),(sa,ha),(sb,hb),(sb,lo))]
-                o=(0,1,2,0,2,3);z.add('foto',[P_[w] for w in o],[nor]*6,[cu[w] for w in o],[uv2]*6,[tin]*6);z.at=getattr(z,'at',[]);z.at.extend(fu[w] for w in o)
-            if nc and lo<.1: fach.append(((a+q)/2,a,q,(nx,ny),L,bi))
+            b=B[bi];a,q,nn,lo,hi=mu[k];r=an[k];e=est.get(b['ref'],dfl);c=e['color'];rng=random.Random(k*7919+kx*31+ky)
+            if r['color'] is not None and c is not None:
+                w=RC.balance(r['color']);l1=cv2.cvtColor(np.uint8([[np.clip(w,0,255)]]),cv2.COLOR_BGR2LAB)[0,0].astype(float);l0=cv2.cvtColor(np.uint8([[np.clip(c,0,255)]]),cv2.COLOR_BGR2LAB)[0,0].astype(float)
+                if np.hypot(*(l1-l0)[1:])>17 and L>5 and r.get('sombra',1)<.6: c=CO.mezcla([(np.clip(w*np.clip(140/max(50,w.mean()),.85,1.9),20,240),1.)])
+            lay,tin=CO.capa(c) if c is not None else (b['lay'],b['tint'])
+            medi=low>0 or any(B[jj]['ref']!=b['ref'] for jj in veci.get(i,()) if jj!=bi)
+            CO.levanta(z,a,q,nn,lo,np.maximum(hh,lo+.05),r,lay,tin,h01((b['ref'],1))*.9+.05,rng,not medi,e);nv+=len(r['ventanas']);nt+=len(r['terrazas'])
+            if L>2 and lo<.1: fach.append(((a+q)/2,a,q,nn,L,bi))
+        print('  ventanas',nv,'terrazas',nt,'toldos',sum(len(r['toldos']) for r in an),'cobertura',round(float(np.mean([r['cob'] for r in an])),2))
+        C_,hs=PR.cenital(M,g,zx,zz,T);na=0
+        TM=cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../texturas/suelo_color.jpg'));TT={8:CO.lin(TM[2048:3072,0:1024].reshape(-1,3)[::99]).mean(0)[::-1],6:CO.lin(TM[1024:2048,2048:3072].reshape(-1,3)[::99]).mean(0)[::-1]}
+        def TJ(b):
+            k=np.zeros(C_.shape[:2],np.uint8);cv2.fillPoly(k,[np.int32([((x-zx)*2048/T,(-y-zz)*2048/T) for x,y in b['p'].exterior.coords])],1);px=C_[k>0][:,:3]
+            if len(px)<20: return (1.,1.,1.),False
+            c=np.median(px[px.mean(1)>=np.percentile(px.mean(1),40)],0).astype(float);teja=c[2]>c[0]*1.13 and c[2]>75;l=CO.lin(c)[::-1];return tuple(np.clip(l/TT[8 if teja else 6]*1.05,.25,1.9)),bool(teja)
         for b in B:          # tejados con su forma real
             if not b['real']: continue
             c=b['p'].representative_point()
@@ -405,10 +426,11 @@ if ACT:
             cc_=np.array([c.x,c.y])
             for v in ring:           # punto interior más cercano para leer la cota del borde
                 w=shapely.ops.nearest_points(inn,Point(v))[0] if not inn.is_empty else c;d=np.array([w.x,w.y])-v;l=np.linalg.norm(d);inr.append(v+d/l*min(l,.75) if l>.01 else v)
+            cor=TJ(b);tl=8 if cor[1] else 6;tt_=cor[0]
             h=np.concatenate([borde(np.array(inr),b),borde(G_,b) if len(G_) else np.zeros(0)])
             from scipy.spatial import Delaunay
             try:D_=Delaunay(V_+np.random.default_rng(1).normal(0,1e-4,V_.shape)).simplices
-            except Exception: plano(z,'techo',b['p'],H,6,G);continue
+            except Exception: plano(z,'techo',b['p'],H,tl,tt_);continue
             ce=V_[D_].mean(1);D_=D_[shapely.contains_xy(b['p'],ce[:,0],ce[:,1])]
             for t3 in D_:
                 p3=[np.array([V_[w][0],h[w],-V_[w][1]]) for w in t3];n3=np.cross(p3[1]-p3[0],p3[2]-p3[0])
@@ -416,13 +438,30 @@ if ACT:
                 else: p3=[p3[0],p3[2],p3[1]]
                 l=np.linalg.norm(n3)
                 if l<1e-6: continue
-                n3=tuple(n3/l);z.add('techo',[tuple(w) for w in p3],[n3]*3,[(6,0)]*3,[(0,0)]*3,[G]*3)
-        C_,hs=PR.cenital(M,g,zx,zz,T);na=0
+                n3=tuple(n3/l);z.add('techo',[tuple(w) for w in p3],[n3]*3,[(tl,0)]*3,[(0,0)]*3,[tt_]*3)
         for (x,zz_,al,ra) in PR.arboles(C_,hs,zx,zz,T):
             if len(BT.query(Point(x,-zz_),predicate='within')) or len(CBT.query(Point(x,-zz_),predicate='within')) and al<4: continue
             z.i['arbol'].append((x,HA,zz_,h01((x,zz_))*6.28,min(2.2,al/7.6),h01((zz_,x))));na+=1
         print('  árboles reales',na)
-        open(f'{OUT}/../fotos/f_{kx}_{-ky-1}.foto','wb').write(cv2.imencode('.webp',A,[cv2.IMWRITE_WEBP_QUALITY,82])[1].tobytes());open(f'{OUT}/../fotos/c_{kx}_{-ky-1}.foto','wb').write(cv2.imencode('.webp',C_,[cv2.IMWRITE_WEBP_QUALITY,80])[1].tobytes());print('  atlas',A.shape,'muros',len(mu),'con foto',round(np.mean([v[4] for v in inf.values()]),2),'edificios fiables',np.mean([b['fiable'] for b in B if b['real'] and 'fiable' in b]).round(2))
+        def lib(P):
+            q=Polygon([(x,-y) for x,y in P])
+            if not q.is_valid: q=q.buffer(0)
+            return q.area>1 and not len(BT.query(q.buffer(.4),predicate='intersects')) and sum(CB[w].intersection(q).area for w in CBT.query(q,predicate='intersects'))<.12*q.area
+        b_cerca=lambda P:len(BT.query(Polygon([(x,-y) for x,y in P]).buffer(1.6),predicate='intersects'))>0
+        nb=0
+        for P_,al,ver,col in CO.bajos(C_,hs,zx,zz,T,lib):
+            if not ver and (col.mean()<88 or b_cerca(P_)): continue
+            q=shapely.geometry.polygon.orient(Polygon([(x,-y) for x,y in P_]).buffer(0),1) if Polygon([(x,-y) for x,y in P_]).buffer(0).geom_type=='Polygon' else None
+            if q is None: continue
+            nb+=1;k_='seto' if ver else 'muro';ly,ti=(0,G) if ver else CO.capa(np.clip(col*1.1,90,230));ly=0 if ver else 3
+            for r_ in [q.exterior]+list(q.interiors):
+                cs=list(r_.coords)
+                for a_,b_ in zip(cs[:-1],cs[1:]):
+                    d_=math.dist(a_,b_)
+                    if d_>.05: quad(z,k_,a_,b_,HA-.05,HA+al,((b_[1]-a_[1])/d_,0,(b_[0]-a_[0])/d_),0,d_,0,al,(ly,0),ti)
+            v=tri(q);z.add(k_,[(x,HA+al,-y) for x,y in v],[(0,1,0)]*len(v),[(0,0)]*len(v),[(ly,0)]*len(v),[ti]*len(v))
+        print('  jardineras y setos',nb)
+        open(f'{OUT}/../fotos/c_{kx}_{-ky-1}.foto','wb').write(cv2.imencode('.webp',C_,[cv2.IMWRITE_WEBP_QUALITY,80])[1].tobytes())
 # muros, vallas y setos
 for ns,t in ways.values():
     k=t.get('barrier')
@@ -588,12 +627,12 @@ for (kx,ky),z in Z.items():
         arr=np.zeros((len(p),14),np.float32);arr[:,0:3]=p;arr[:,3:6]=n;arr[:,6:8]=u;arr[:,8:10]=u2;arr[:,10:13]=c;arr[:,13]=1
         if k in('suelo','techo'):       # caja() guarda la capa en uv2
             m=(arr[:,6]==0)&(arr[:,8]>0);arr[m,6]=arr[m,8]
-        if k=='foto': arr=np.c_[arr,np.array(z.at,np.float32)*8]
-        arr=np.round(arr,4 if k=='foto' else 3);un,inv=np.unique(arr,axis=0,return_inverse=True);inv=inv.reshape(-1)
+        if k=='-': arr=np.c_[arr,np.array(z.at,np.float32)*8]
+        arr=np.round(arr,4 if k=='-' else 3);un,inv=np.unique(arr,axis=0,return_inverse=True);inv=inv.reshape(-1)
         cc=np.clip(un[:,10:14]*127.5,0,255).astype(np.uint8)       # color a mitad de escala (permite >1)
         partes_=[un[:,0:3].tobytes(),un[:,3:6].tobytes(),un[:,6:8].tobytes(),un[:,8:10].tobytes(),(un[:,10:14]*.5).astype(np.float32).tobytes(),inv.astype(np.int32).tobytes()]
         cab['s'].append([k,len(un),len(inv)]);bl+=partes_
-        if k=='foto': bl.append((un[:,14:16]/8).astype(np.float32).tobytes())
+        if k=='-': bl.append((un[:,14:16]/8).astype(np.float32).tobytes())
     for k,v in z.i.items():
         a=np.array(v,np.float32).reshape(-1,6);cab['i'][k]=len(a);bl.append(a.tobytes())
     h=json.dumps(cab,ensure_ascii=False,separators=(',',':')).encode();h+=b' '*(-len(h)%4)

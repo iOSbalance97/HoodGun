@@ -286,22 +286,27 @@ sal('carpa',('Carpa',m))
 m=M();barra(m,(0,.0,0),(0,-.55,0),.008,n=4);prisma(m,0,0,-1.0,-.62,.09,.17,4,(1.,.8,.5),math.pi/4,luz=True);prisma(m,0,0,-.62,-.5,.2,.05,4,FE,math.pi/4,r=.4,m=.7);prisma(m,0,0,-1.04,-1.0,.06,.1,4,FE,math.pi/4);sal('farolillo',('Farolillo',m))
 # árboles: tronco + tarjetas de hojas (malla aparte)
 def arbol(nom,alt,rc,tr,seed,conf='redondo'):
-    random.seed(seed);t=M();h=M();hc=alt-rc*(1 if conf=='redondo' else .4)
+    random.seed(seed);t=M();h=M();hc=alt-rc*(1 if conf=='redondo' or nom=='carrasco' else .4)
     t.tubo([(0,-.05,0),(.03,tr*.5,.02),(0,tr,0),(.05,hc,0)],[.19,.14,.12,.05],(1,1,1),n=8,r=.95)
     for i in range(6):
         a=i*1.05+random.random();r_=rc*.6;t.tubo([(0,tr+i*.12,0),(math.cos(a)*r_*.5,tr+.8+i*.15,math.sin(a)*r_*.5),(math.cos(a)*r_,tr+1.5+i*.2,math.sin(a)*r_)],[.065,.045,.02],(1,1,1),n=5,r=.95)
-    n=dict(redondo=78,cipres=34,pino=46)[conf]
-    for i in range(n):
-        u=random.random()*2-1;a=i*2.39996;s=math.sqrt(1-u*u);k=random.uniform(.55,1)
+    n=dict(redondo=78,cipres=34,pino=46,cono=60)[conf] if nom!='platano' else 120;L_=M();n0=n
+    for i in range(n+max(14,n//4)):
+        lej=i>=n;u=random.random()*2-1;a=i*2.39996;s=math.sqrt(1-u*u);k=random.uniform(.55,1)
         if conf=='redondo': c=np.array([s*math.cos(a)*rc*k,hc+u*rc*.86*k,s*math.sin(a)*rc*k]);w=rc*.82
-        elif conf=='cipres': y=(i+.5)/n;q=rc*math.sin(math.pi*min(1,y*.82+.16))**.7*.7;c=np.array([math.cos(a)*q,.5+y*(alt-1),math.sin(a)*q]);w=1.25
-        else: c=np.array([s*math.cos(a)*rc*k,hc+u*rc*.42*k,s*math.sin(a)*rc*k]);w=rc*.75
+        elif conf=='cono': y=((i%n)+.5)/n if not lej else (i-n+.5)/max(14,n//4);q=rc*(1-y)**.8*random.uniform(.6,1);c=np.array([math.cos(a)*q,1.2+y*(alt-1.6),math.sin(a)*q]);w=rc*.35+1.3*(1-y)+.3
+        elif conf=='cipres': y=((i%n)+.5)/n if not lej else (i-n+.5)/max(14,n//4);q=rc*math.sin(math.pi*min(1,y*.82+.16))**.7*.7;c=np.array([math.cos(a)*q,.5+y*(alt-1),math.sin(a)*q]);w=1.25
+        else: c=np.array([s*math.cos(a)*rc*k,hc+u*rc*(.8 if nom=='carrasco' else .42)*k,s*math.sin(a)*rc*k]);w=rc*.75
+        if lej: w*=1.75
+        H_=L_ if lej else h
         d=c-np.array([0,hc if conf!='cipres' else c[1],0]);d/=np.linalg.norm(d)+1e-6
         d2=d+np.random.default_rng(i).normal(0,.45,3);d2/=np.linalg.norm(d2);x=np.cross(d2,(0,1,0));x/=np.linalg.norm(x)+1e-6;y=np.cross(x,d2);b=random.random()*6.28;x,y=x*math.cos(b)+y*math.sin(b),y*math.cos(b)-x*math.sin(b)
-        o=len(h.p);q=[c-x*w/2-y*w/2,c+x*w/2-y*w/2,c+x*w/2+y*w/2,c-x*w/2+y*w/2]
-        h.p+=[tuple(v) for v in q];h.f+=[(o,o+1,o+2),(o,o+2,o+3)];br=.62+.38*min(1,(c[1]-hc+rc)/(2*rc)) if conf!='cipres' else .85;h.c+=[(br,br,br,1)]*4;h.u+=[(0,1),(1,1),(1,0),(0,0)]
-    D=h.dic();cc=np.array([0,hc-.5,0]);v=D['pos']-cc if conf!='cipres' else D['pos']*np.array([1,.1,1]);D['nor']=v/np.linalg.norm(v,axis=1,keepdims=True)   # normales esféricas: luz suave de copa
-    escribir(f'{O}/{nom}.glb',[('Tronco',t.dic()),('Hojas',D)])
+        o=len(H_.p);q=[c-x*w/2-y*w/2,c+x*w/2-y*w/2,c+x*w/2+y*w/2,c-x*w/2+y*w/2]
+        H_.p+=[tuple(v) for v in q];H_.f+=[(o,o+1,o+2),(o,o+2,o+3)];br=.62+.38*min(1,(c[1]-hc+rc)/(2*rc)) if conf!='cipres' else .85;H_.c+=[(br,br,br,1)]*4;H_.u+=[(0,1),(1,1),(1,0),(0,0)]
+    D,DL=h.dic(),L_.dic();cc=np.array([0,hc-.5,0])
+    for D_ in(D,DL): v=D_['pos']-cc if conf not in('cipres','cono') else D_['pos']*np.array([1,.1,1])+np.array([0,.4*rc,0])*(conf=='cono');D_['nor']=v/np.linalg.norm(v,axis=1,keepdims=True)   # normales esféricas: luz suave de copa
+    escribir(f'{O}/{nom}.glb',[('Tronco',t.dic()),('Hojas',D),('Lejos',DL)])
 arbol('arbol',7.6,2.35,2.6,1);arbol('pino',9.5,2.6,5.5,2,'pino');arbol('cipres',8.5,.85,1,3,'cipres')
+arbol('platano',13.5,4.3,3.4,4);arbol('arbolito',4.4,1.35,1.7,5);arbol('carrasco',10.5,2.9,4.2,6,'pino');arbol('cedro',11.5,3.4,1.2,7,'cono');arbol('chopo',14.,1.5,1.4,8,'cipres')
 # arma
 m=M();m.caja(0,.05,-.07,.028,.032,.19,(.06,.06,.065),r=.3,m=.9);m.caja(0,.022,-.06,.024,.028,.16,(.09,.09,.095),r=.5,m=.6);m.caja(0,-.035,.005,.026,.11,.045,(.05,.05,.05),r=.8);sal('pistola',('Pistola',m))

@@ -9,7 +9,8 @@ var suelos:=[]
 var postes:={}      # rejilla de 20 m con obstáculos finos: [Vector2, radio]
 var ruido: Texture2D
 var primera:=false
-const VER:={farola=260.0,semaforo=170.0,banco=70.0,papelera=60.0,contenedor=90.0,fuente=60.0,aparcabicis=60.0,parada=160.0,metro=200.0,toldo=190.0,aire=90.0,arbol=330.0,pino=330.0,cipres=300.0,coche=170.0,ciruelo=330.0,fernandina=200.0,bolardo=60.0,vallita=80.0,alcorque=60.0,templete=300.0,prensa=200.0,quiosco=170.0,mesa=80.0,sombrilla=130.0,jardinera=90.0,bici=70.0,mupi=130.0,cubo=90.0,prohibido=90.0,noaparcar=90.0,ascensor=170.0,carpa=200.0,farolillo=70.0,taxi=170.0,seto_bola=80.0}
+const ARB:=["arbol","pino","cipres","platano","arbolito","carrasco","cedro","chopo"]
+const VER:={platano=360.0,arbolito=240.0,carrasco=330.0,cedro=330.0,chopo=340.0,farola=260.0,semaforo=170.0,banco=70.0,papelera=60.0,contenedor=90.0,fuente=60.0,aparcabicis=60.0,parada=160.0,metro=200.0,toldo=190.0,aire=90.0,arbol=330.0,pino=330.0,cipres=300.0,coche=170.0,ciruelo=330.0,fernandina=200.0,bolardo=60.0,vallita=80.0,alcorque=60.0,templete=300.0,prensa=200.0,quiosco=170.0,mesa=80.0,sombrilla=130.0,jardinera=90.0,bici=70.0,mupi=130.0,cubo=90.0,prohibido=90.0,noaparcar=90.0,ascensor=170.0,carpa=200.0,farolillo=70.0,taxi=170.0,seto_bola=80.0}
 const COCHES:=["compacto","berlina","todocamino","furgoneta","familiar"]
 const PINT:=[Color(.8,.8,.8),Color(.03,.03,.035),Color(.35,.36,.38),Color(.55,.56,.58),Color(.42,.02,.02),Color(.02,.07,.26),Color(.75,.72,.66),Color(.05,.14,.1)]
 static func malla(n: String, sub:="") -> Mesh:
@@ -40,12 +41,13 @@ func preparar() -> void:
 	mat.hojas_ciruelo=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.85,.15,1.05)})
 	mat.corteza=sm("corteza",{tex=load("res://texturas/corteza_color.jpg")})
 	mat.hojas_arbol=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(1,1,1)}); mat.hojas_pino=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.45,.62,.42)}); mat.hojas_cipres=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.38,.5,.34)})
+	mat.hojas_platano=mat.hojas_arbol; mat.hojas_arbolito=mat.hojas_arbol; mat.hojas_carrasco=mat.hojas_pino; mat.hojas_chopo=mat.hojas_arbol; mat.hojas_cedro=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.5,.72,.62)})
 	for k in VER:
-		if k=="ciruelo": mallas[k]=mallas.arbol; mallas[k+"_h"]=mallas.arbol_h
+		if k=="ciruelo": mallas[k]=mallas.arbolito; mallas[k+"_h"]=mallas.arbolito_h; mallas[k+"_l"]=mallas.arbolito_l
 		elif k=="taxi": mallas[k]=malla("familiar","Completo")
 		elif k=="seto_bola":
 			var bo:=SphereMesh.new(); bo.radius=.62; bo.height=1.0; bo.radial_segments=9; bo.rings=5; mallas[k]=bo
-		elif k in["arbol","pino","cipres"]: mallas[k]=malla(k,"Tronco");mallas[k+"_h"]=malla(k,"Hojas")
+		elif k in ARB: mallas[k]=malla(k,"Tronco");mallas[k+"_h"]=malla(k,"Hojas");mallas[k+"_l"]=malla(k,"Lejos")
 		elif k!="coche": mallas[k]=malla(k)
 	for c in COCHES: mallas[c]=malla(c,"Completo")
 	mat.haz=sm("haz",{fuerza=.075,color=Color(1,.76,.46)}); mat.mancha=sm("mancha")
@@ -181,7 +183,8 @@ func montar(l: Dictionary) -> void:
 			poner(n,l.mm[q],mallas[COCHES[int(base.substr(5))]],mat.cocheM,VER.coche,3); z.mm[q]=l.mm[q]
 		elif mallas.has(base+"_h"):
 			poner(n,l.mm[q],mallas[base],mat.corteza,VER[base]*.5,1)
-			poner(n,multi(l.inst[q],q,-1),mallas[base+"_h"],mat["hojas_"+base],VER[base],3)
+			var hj:=multi(l.inst[q],q,-1); var pc:=poner(n,hj,mallas[base+"_h"],mat["hojas_"+base],210.0,3); pc.visibility_range_end_margin=0
+			var pl:=poner(n,multi(l.inst[q],q,-1),mallas[base+"_l"],mat["hojas_"+base],VER[base]+110.0,1); pl.visibility_range_begin=210.0; pl.visibility_range_begin_margin=0
 		else:
 			poner(n,l.mm[q],mallas[base],mat.get(base,mat.obj),VER[base],3 if base in["farola","semaforo","parada","metro","templete","prensa","quiosco","carpa","fernandina"] else 1)
 			if base=="fernandina":
@@ -190,7 +193,7 @@ func montar(l: Dictionary) -> void:
 				var h:=poner(n,multi(l.inst[q],q,-1),mallas.haz,mat.haz,90.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; h.add_to_group("haces")
 				h=poner(n,multi(l.inst[q],"mancha",-1),mallas.mancha,mat.mancha,300.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for q in l.inst:
-		if q in["farola","semaforo","arbol","pino","cipres","contenedor","banco","parada","fuente","ciruelo","fernandina","templete","prensa","quiosco","ascensor","jardinera","mesa","cubo","mupi","taxi"]:
+		if q in["farola","semaforo","arbol","pino","cipres","platano","arbolito","carrasco","cedro","chopo","contenedor","banco","parada","fuente","ciruelo","fernandina","templete","prensa","quiosco","ascensor","jardinera","mesa","cubo","mupi","taxi"]:
 			var f: PackedFloat32Array=l.inst[q]
 			for i in range(0,f.size(),6):
 				var c:=Vector2i(floori(f[i]/20),floori(f[i+2]/20))

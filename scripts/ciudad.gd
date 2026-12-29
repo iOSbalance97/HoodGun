@@ -181,7 +181,7 @@ func montar(l: Dictionary) -> void:
 		elif s[0] in["balcon","bionda"]: i.visibility_range_end=430.0
 	for q in l.mm:
 		if l.mm[q]==null: continue
-		var base:=q as String
+		var base:=q as String; qa=base
 		if base.begins_with("coche"):
 			poner(n,l.mm[q],mallas[COCHES[int(base.substr(5))]],Coche.material(COCHES[int(base.substr(5))],0,true),VER.coche,3); z.mm[q]=l.mm[q]
 		elif mallas.has(base+"_h"):
@@ -189,6 +189,7 @@ func montar(l: Dictionary) -> void:
 			var hj:=multi(l.inst[q],q,-1); var pc:=poner(n,hj,mallas[base+"_h"],mat["hojas_"+base],210.0,3); pc.visibility_range_end_margin=0
 			var pl:=poner(n,multi(l.inst[q],q,-1),mallas[base+"_l"],mat["hojas_"+base],VER[base]+110.0,1); pl.visibility_range_begin=210.0; pl.visibility_range_begin_margin=0
 		else:
+			if base in["taxi","patrulla"]: z.mm[q]=l.mm[q]
 			poner(n,l.mm[q],mallas[base],mat.get(base,mat.obj),VER[base],3 if base in["farola","semaforo","parada","metro","templete","prensa","quiosco","carpa","fernandina"] else 1)
 			if base=="fernandina":
 				var h2:=poner(n,multi(l.inst[q],"mancha",-1),mallas.mancha,mat.mancha,220.0,1); h2.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -196,23 +197,23 @@ func montar(l: Dictionary) -> void:
 				var h:=poner(n,multi(l.inst[q],q,-1),mallas.haz,mat.haz,90.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; h.add_to_group("haces")
 				h=poner(n,multi(l.inst[q],"mancha",-1),mallas.mancha,mat.mancha,300.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for q in l.inst:
-		if q in["farola","semaforo","arbol","pino","cipres","platano","arbolito","carrasco","cedro","chopo","contenedor","banco","parada","fuente","ciruelo","fernandina","templete","prensa","quiosco","ascensor","jardinera","mesa","cubo","mupi","taxi","cajero","hidrante","patrulla","banderas"]:
-			var f: PackedFloat32Array=l.inst[q]
+		var f: PackedFloat32Array=l.inst[q]
+		if q=="coche":
 			for i in range(0,f.size(),6):
-				var c:=Vector2i(floori(f[i]/20),floori(f[i+2]/20))
-				if not postes.has(c): postes[c]=[]; z.postes.append(c)
-				postes[c].append([Vector2(f[i],f[i+2]),{contenedor=.8,banco=.7,parada=.2,templete=4.9,prensa=1.8,quiosco=1.7,ascensor=1.3,jardinera=.65,mesa=.45,cubo=.6,mupi=.5,taxi=1.1,patrulla=1.1,cajero=.5}.get(q,.16),q])
-	if l.inst.has("coche"):
-		var f: PackedFloat32Array=l.inst.coche
-		for i in range(0,f.size(),6):
-			for q in[-1.15,1.15]:
-				var p:=Vector2(f[i]+sin(f[i+3])*q,f[i+2]+cos(f[i+3])*q); var c:=Vector2i((p/20.0).floor())
-				if not postes.has(c): postes[c]=[]; z.postes.append(c)
-				postes[c].append([p,.8,"coche"])
+				var D: Array=Coche.DAT[COCHES[int(f[i+4])]]; pon(z,l.k,q,i,Vector2(f[i],f[i+2]),f[i+3]+PI,D[1]*.5-.04,D[0]*.5-.06,1.45,f[i+1])
+		elif CAJAS.has(q):
+			var b: Array=CAJAS[q]
+			for i in range(0,f.size(),6):
+				for w in b: var g: float=f[i+3]; pon(z,l.k,q,i,Vector2(f[i]+cos(g)*w[0]+sin(g)*w[1],f[i+2]-sin(g)*w[0]+cos(g)*w[1]),g,w[2],w[3],w[4],f[i+1])
+		elif PALOS.has(q):
+			for i in range(0,f.size(),6): pon(z,l.k,q,i,Vector2(f[i],f[i+2]),0.0,PALOS[q]*(f[i+4] if q in["arbol","platano","pino","cedro"] else 1.0),0.0,4.0 if PALOS[q]<.5 else 7.0,f[i+1])
+	qa=""
 	for r in l.r: rotulo(n,r)
 	zonas[l.k]=z
+var qa:=""
 func poner(n: Node3D, mm: MultiMesh, m: Mesh, ma: Material, ver: float, cap: int) -> MultiMeshInstance3D:
-	mm.mesh=m; var i:=MultiMeshInstance3D.new(); i.multimesh=mm; i.material_override=ma; i.layers=cap
+	mm.mesh=m; var i:=MultiMeshInstance3D.new(); i.multimesh=mm; if qa!="": i.set_meta("q",qa)
+	i.material_override=ma; i.layers=cap
 	i.visibility_range_end=ver+150.0; n.add_child(i); return i
 const COLR:={pharmacy=Color(.02,.42,.13),supermarket=Color(.75,.05,.05),bank=Color(.05,.12,.4),restaurant=Color(.3,.08,.04),bar=Color(.45,.1,.04),cafe=Color(.24,.12,.05),fast_food=Color(.7,.25,.02),bakery=Color(.5,.3,.1),hairdresser=Color(.3,.06,.3),school=Color(.1,.25,.4),fruta=Color(.05,.3,.08),carne=Color(.5,.04,.05),pescado=Color(.03,.25,.4),ropa=Color(.12,.12,.14),optica=Color(.02,.3,.45),salud=Color(.03,.35,.33),taller=Color(.12,.14,.18),casas=Color(.55,.2,.02),suerte=Color(.02,.3,.25),tabaco=Color(.32,.16,.05),movil=Color(.08,.1,.5),bazar=Color(.55,.03,.12),libre=Color(.45,.3,.02),texto=Color(.2,.08,.05),bus=Color(.02,.15,.45),metro=Color(.02,.1,.45)}
 static var _fn: FontVariation
@@ -280,16 +281,84 @@ func aparcado(p: Vector3, r: float) -> Array:
 				var t:=mm.get_instance_transform(i); var d:=t.origin.distance_to(p)
 				if d<m: m=d; o=[mm,q,i,t,mm.get_instance_custom_data(i)]
 	return o
+## Objetos que paran a personas y coches. Cajas: [dx,dz,medio ancho,medio largo,alto] en el espacio del objeto; palos: radio
+const CAJAS:={parada=[[0,-.72,2.0,.08,2.4],[0,-.35,1.0,.28,.5]],contenedor=[[0,0,.86,.54,1.4]],banco=[[0,-.05,.9,.27,.55]],mupi=[[0,0,.63,.12,2.4]],cajero=[[0,.04,.39,.26,1.9]],prensa=[[0,0,2.35,1.6,3.2]],quiosco=[[0,0,2.0,1.55,2.7]],ascensor=[[0,0,1.3,1.3,2.8]],jardinera=[[0,0,.74,.31,.7]],cubo=[[0,0,.6,.4,1.1]],aparcabicis=[[0,0,.92,.08,.8]],bici=[[0,0,.2,.85,.9]],vallita=[[0,0,1.0,.06,.9]],totem=[[0,0,1.1,.35,6.0]],taxi=[[0,0,.87,2.28,1.45]],patrulla=[[0,0,.90,2.18,1.6]],gasolinera=[[-3.2,0,.35,1.1,1.8],[3.2,0,.35,1.1,1.8]]}
+const PALOS:={farola=.13,semaforo=.12,arbol=.22,pino=.24,cipres=.24,platano=.26,arbolito=.10,carrasco=.24,cedro=.28,chopo=.24,ciruelo=.12,fernandina=.14,fuente=.26,templete=4.9,mesa=.5,hidrante=.17,papelera=.23,bolardo=.07,noaparcar=.06,prohibido=.06,banderas=.10}
+## Lo que se puede arrancar de un golpe: [velocidad mínima, masa, lo que frena]
+const ROMPE:={farola=[11,60,.72],semaforo=[7,40,.82],papelera=[2.5,12,.96],banco=[7,45,.78],mupi=[8,50,.75],cubo=[4,25,.9],contenedor=[9,120,.6],mesa=[2,10,.97],bolardo=[7,14,.9],noaparcar=[3.5,12,.95],prohibido=[3.5,12,.95],hidrante=[6,30,.85],aparcabicis=[5,20,.92],bici=[2.5,12,.97],vallita=[4,14,.94],arbolito=[9,40,.75],jardinera=[8,70,.7],banderas=[9,40,.8],fernandina=[12,70,.7]}
+func pon(z: Dictionary, k: Vector2i, q: String, i: int, p: Vector2, g: float, a: float, b: float, alto: float, y: float) -> void:
+	var c:=Vector2i((p/20.0).floor())
+	if not postes.has(c): postes[c]=[]
+	z.postes.append(c); postes[c].append([p,a,q,g,b,alto,y,k,i/6])
+func borra_poste(e: Array) -> void:
+	var c:=Vector2i((e[0]/20.0).floor()); var v: Array=postes.get(c,[])
+	for x in range(-1,2): for y in range(-1,2):
+		v=postes.get(c+Vector2i(x,y),[])
+		for i in range(v.size()-1,-1,-1): if v[i][2]==e[2] and v[i][7]==e[7] and v[i][8]==e[8]: v.remove_at(i)
+## Arranca un objeto de su sitio: desaparece de la zona y sale volando con su peso
+func rompe(e: Array, v: Vector3) -> void:
+	var z=zonas.get(e[7]); if z==null: return
+	var tr:=Transform3D(); var hay:=false
+	for n in z.nodo.get_children():
+		if n is MultiMeshInstance3D and n.has_meta("q") and n.get_meta("q")==e[2]:
+			var mm: MultiMesh=n.multimesh; if e[8]>=mm.instance_count: continue
+			if not hay: tr=mm.get_instance_transform(e[8]); hay=true
+			mm.set_instance_transform(e[8],Transform3D(Basis(),Vector3(0,-80,0)))
+	borra_poste(e); if not hay: return
+	var b:=RigidBody3D.new(); b.mass=ROMPE[e[2]][1]; b.collision_layer=0; b.collision_mask=1; var ms: Mesh=mallas[e[2]]; var ab:=ms.get_aabb(); var s:=CollisionShape3D.new(); var bx:=BoxShape3D.new(); bx.size=ab.size.max(Vector3(.12,.12,.12)); s.shape=bx; s.position=ab.get_center(); b.add_child(s)
+	var m:=MeshInstance3D.new(); m.mesh=ms; m.material_override=mat.get(e[2],mat.obj) if not mallas.has(e[2]+"_h") else mat.corteza; b.add_child(m)
+	if mallas.has(e[2]+"_h"): var h:=MeshInstance3D.new(); h.mesh=mallas[e[2]+"_h"]; h.material_override=mat["hojas_"+e[2]]; b.add_child(h)
+	b.center_of_mass_mode=RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; b.center_of_mass=ab.get_center(); add_child(b); b.global_transform=Transform3D(tr.basis.orthonormalized(),tr.origin+Vector3(0,.12,0)); b.linear_velocity=v*.7+Vector3(0,minf(4,1.2+v.length()*.12),0); b.angular_velocity=Vector3(v.z,randf_range(-2,2),-v.x)*.22
+	get_tree().create_timer(14).timeout.connect(b.queue_free)
+## Coche aparcado de una caja de colisión: devuelve lo mismo que aparcado()
+func de_poste(e: Array) -> Array:
+	var z=zonas.get(e[7]); if z==null: return []
+	for q in z.mm:
+		var mm: MultiMesh=z.mm[q]
+		for i in mm.instance_count: var t:=mm.get_instance_transform(i); if Vector2(t.origin.x,t.origin.z).distance_to(e[0])<.4 and t.origin.y>-50: return [mm,q,i,t,mm.get_instance_custom_data(i)]
+	return []
+## ¿Hay un coche u objeto alto entre dos puntos? Devuelve [fracción, entrada] o []
+func tapa(a: Vector3, b: Vector3, solo_alto:=1.0) -> Array:
+	var a2:=Vector2(a.x,a.z); var d:=Vector2(b.x,b.z)-a2; var L:=d.length(); var vis:={}; var mt:=1.0; var me=null
+	for s in int(L/12)+2:
+		var c:=Vector2i(((a2+d*minf(1,s*12.0/maxf(L,.01)))/20.0).floor())
+		for x in range(-1,2): for y in range(-1,2):
+			var cc:=c+Vector2i(x,y); if vis.has(cc): continue
+			vis[cc]=1
+			for e in postes.get(cc,[]):
+				if e[4]<=0 or e[5]<solo_alto: continue
+				var u: Vector2=(a2-e[0]).rotated(e[3]); var v: Vector2=d.rotated(e[3]); var t0:=0.0; var t1:=mt
+				for q in[[u.x,v.x,e[1]],[u.y,v.y,e[4]]]:
+					if absf(q[1])<1e-6:
+						if absf(q[0])>q[2]: t0=2.0
+						continue
+					var m0: float=(-q[2]-q[0])/q[1]; var m1: float=(q[2]-q[0])/q[1]; t0=maxf(t0,minf(m0,m1)); t1=minf(t1,maxf(m0,m1))
+				if t0<t1 and a.y+(b.y-a.y)*t0<e[6]+e[5] and t0>.0: mt=t0; me=e
+	return [mt,me] if me!=null else []
 func quitar(a: Array) -> void:
 	a[0].set_instance_transform(a[2],Transform3D(Basis.IDENTITY,Vector3(0,-60,0)))
 	var p:=Vector2(a[3].origin.x,a[3].origin.z); var c:=Vector2i((p/20.0).floor())
 	for x in range(-1,2): for y in range(-1,2):
 		var v: Array=postes.get(c+Vector2i(x,y),[])
-		for i in range(v.size()-1,-1,-1): if v[i][2]=="coche" and v[i][0].distance_to(p)<1.3: v.remove_at(i)
+		for i in range(v.size()-1,-1,-1): if v[i][2] in["coche","taxi","patrulla"] and v[i][0].distance_to(p)<.6: v.remove_at(i)
+	if a[1]=="patrulla":      # se lleva también su puente de luces
+		var z=zonas.get(Vector2i(floori(p.x/T),floori(p.y/T)))
+		if z!=null: for n in z.nodo.get_children(): if n is MultiMeshInstance3D and n.get_meta("q","")=="puenteluz": for i in n.multimesh.instance_count: if n.multimesh.get_instance_transform(i).origin.distance_to(a[3].origin)<2.4: n.multimesh.set_instance_transform(i,Transform3D(Basis(),Vector3(0,-80,0)))
+## Círculo contra los objetos: [punto del que apartarse, cuánto, tipo, entrada]
 func choque_poste(p: Vector2, r: float) -> Array:
-	var c:=Vector2i((p/20.0).floor())
+	var c:=Vector2i((p/20.0).floor()); var o:=[]; var mx:=0.0
 	for x in range(-1,2): for y in range(-1,2):
 		for q in postes.get(c+Vector2i(x,y),[]):
-			var d: float=p.distance_to(q[0])
-			if d<r+q[1]: return [q[0],r+q[1]-d,q[2]]
-	return []
+			if q[4]<=0:
+				var d: float=p.distance_to(q[0]); var h: float=r+q[1]-d
+				if h>mx: mx=h; o=[q[0],h,q[2],q]
+			else:
+				if absf(p.x-q[0].x)+absf(p.y-q[0].y)>q[1]+q[4]+r*2: continue
+				var u: Vector2=(p-q[0]).rotated(q[3]); var k:=Vector2(clampf(u.x,-q[1],q[1]),clampf(u.y,-q[4],q[4])); var n:=u-k; var h:=0.0
+				if n.length_squared()>1e-6: h=r-n.length(); n=n.normalized()
+				else:
+					var ax: float=q[1]-absf(u.x); var ay: float=q[4]-absf(u.y)
+					if ax<ay: n=Vector2(signf(u.x) if u.x!=0 else 1.0,0); h=r+ax
+					else: n=Vector2(0,signf(u.y) if u.y!=0 else 1.0); h=r+ay
+				if h>mx: mx=h; o=[p-n.rotated(-q[3]),h,q[2],q]
+	return o

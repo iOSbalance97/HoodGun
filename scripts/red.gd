@@ -6,7 +6,7 @@ var sal: Array=[]   # por nodo: [arista, sentido]
 var psal: Array=[]  # por nodo peatonal: [otro, es_cruce]
 var pts: Array=[]; var lon: PackedFloat32Array=[]
 var rej: Dictionary={}; var prej: Dictionary={}
-var astar:=AStar2D.new(); var libre:=AStar2D.new(); var todo:=[]
+var astar:=AStar2D.new(); var libre:=AStar2D.new(); var todo:=[]; var pie:=AStar2D.new()
 var parques: Array=[]
 const C:=100.0
 const BARRIOS:=[["Casco de Villa de Vallecas",-34,120],["Santa Eugenia",1040,-480],["Ensanche de Vallecas",1858,1420],["Ensanche de Vallecas",1300,1000],["Ensanche de Vallecas",2500,2100],["La Gavia",300,1450],["Congosto",220,800],["Palomeras",-1900,-900],["Mercamadrid",-1900,1700],["Los Berrocales",3500,415],["Polígono de Vallecas",-700,2300]]
@@ -55,6 +55,8 @@ func cargar() -> void:
 		var cc:=Vector2i((pn[a]/C).floor())
 		if not prej.has(cc): prej[cc]=[]
 		prej[cc].append(a)
+	for i in pn.size(): pie.add_point(i,pn[i])
+	for p in pa: if int(p[0])!=int(p[1]): pie.connect_points(int(p[0]),int(p[1]))
 	for p in j.parques:
 		var v:=PackedVector2Array()
 		for k in range(0,p.size(),2): v.append(Vector2(p[k],p[k+1]))
@@ -108,6 +110,8 @@ func ruta(a: Vector2,b: Vector2,urg:=false) -> PackedVector2Array:
 				o.append_array(v); hecho=true; break
 		if not hecho: o.append(nodos[ids[k]])
 	return o
+## Camino a pie por las aceras
+func apie(a: Vector2, b: Vector2) -> PackedVector2Array: return pie.get_point_path(pie.get_closest_point(a),pie.get_closest_point(b),true)
 func barrio(p: Vector2) -> String:
 	var m:=1e9; var n:=""
 	for b in BARRIOS:

@@ -10,19 +10,26 @@ func _physics_process(dt: float) -> void:
 		t=.25; var civ:=0; var pol:=0
 		for i in range(autos.size()-1,-1,-1):
 			var a: Dictionary=autos[i]; var d: float=a.c.global_position.distance_to(pj)
-			if d>(330.0 if not a.pol else 420.0) or a.c.conductor!=null: 
+			if d>(330.0 if not a.pol else 420.0)+(600.0 if a.get("huido",false) else 0.0) or a.c.conductor!=null: 
 				if a.c.conductor==null: a.c.queue_free()
 				autos.remove_at(i); continue
+			if a.get("fuera",false): autos.remove_at(i); sueltos.append(a.c); continue
 			if a.pol: pol+=1
 			else: civ+=1
-		if civ<tope: sembrar(pj,false)
+		if civ<int(tope*densidad()): sembrar(pj,false)
 		if pol<mini(int(juego.estrellas)*2 if juego.estrellas<4 else 8,8): sembrar(pj,true)
 		for i in range(sueltos.size()-1,-1,-1):
 			var c: Coche=sueltos[i]
 			if not is_instance_valid(c): sueltos.remove_at(i)
-			elif c.conductor==null and c.global_position.distance_to(pj)>220: c.queue_free(); sueltos.remove_at(i)
+			elif c.conductor==null and not c.has_meta("mision") and c.global_position.distance_to(pj)>220: c.queue_free(); sueltos.remove_at(i)
 	for a in autos: mover(a,dt,pj)
-	for c in sueltos: if is_instance_valid(c) and c.conductor==null: c.inercia(dt)
+	for c in sueltos: if is_instance_valid(c) and c.conductor==null: c.inercia(dt); c.pita(dt)
+## Menos coches de madrugada, más en hora punta
+func densidad() -> float:
+	var h: float=juego.hora
+	if h<6: return .35
+	if h<7.5 or h>22.5: return .6
+	return 1.15 if (h>7.5 and h<9.5) or (h>17.5 and h<20) else .95
 func sembrar(pj: Vector3, pol: bool) -> void:
 	var p:=Vector2(pj.x,pj.z); var l:=red.aristas_en(p,3); if l.is_empty(): return
 	for n in 10:
@@ -43,13 +50,23 @@ func sembrar(pj: Vector3, pol: bool) -> void:
 		return
 func mover(a: Dictionary, dt: float, pj: Vector3) -> void:
 	var c: Coche=a.c
-	if c.quemado: return
-	if c.inercia(dt): a.par=1.2; return
+	if c.quemado or a.get("fuera",false): return
+	if c.inercia(dt):      # tras un golpe vuelve a su carril poco a poco; algunos se bajan a pedir explicaciones
+		a.par=maxf(a.par,1.6); a.sal=Vector2(c.global_position.x,c.global_position.z); a.mz=1.0; a.v=0.0; a.golpe=true; return
+	if a.get("golpe",false):
+		a.golpe=false
+		if not a.pol and juego.estrellas<2 and c.global_position.distance_to(pj)<30 and randf()<(.45 if c.vida<92 else .15): a.sale=1.0
+		else: a.susto=6.0 if c.vida<70 else 0.0
+	if a.get("sale",0.0)>0:
+		a.sale-=dt
+		if a.sale<=0: juego.gente.conductor(c,true); a.fuera=true
+		return
 	if a.pol and juego.estrellas>0: perseguir(a,dt,pj); return
 	if a.pol: c.sirena(false); a.pol=false; var r:=red.cerca(Vector2(c.global_position.x,c.global_position.z),2); if r[0]>=0: a.a=r[0];a.d=r[1];a.s=1
 	var e: Array=red.ar[a.a]; var vm: float=e[9]/3.6*(1.35 if a.susto>0 else .92); a.susto=maxf(0,a.susto-dt); a.par=maxf(0,a.par-dt)
 	var q:=red.en(a.a,a.s,a.d,a.ca); var fr:=Vector2(-c.global_basis.z.x,-c.global_basis.z.z); var yo:=Vector2(c.global_position.x,c.global_position.z)
-	var hueco:=99.0
+	var hueco:=99.0; a.quieto=a.get("quieto",0.0)+dt if a.v<.15 and a.par<=0 else 0.0
+	if a.quieto>28 and c.global_position.distance_to(pj)>45 and not juego.ve(c.global_position): c.global_position.x+=9999; return      # nudo sin salida, fuera de la vista
 	for o in autos:
 		if o==a: continue
 		hueco=minf(hueco,delante(yo,fr,o.c.global_position,c.larg*.5+2.6))
@@ -127,6 +144,10 @@ func perseguir(a: Dictionary, dt: float, pj: Vector3) -> void:
 	if c.vel<0 and a.par<=0: c.vel=move_toward(c.vel,0,14*dt)
 	c.conducir(dt)
 	if d<17 and absf(c.vel)<2 and not a.bajado and (not juego.en_coche() or juego.coche.vel<3): a.bajado=true; juego.gente.agente(c.global_position+c.global_basis.x*-1.6); juego.gente.agente(c.global_position+c.global_basis.x*1.6)
+## Convierte un coche aparcado (dibujo) en un coche de verdad
+func de_aparcado(ap: Array) -> Coche:
+	ciudad.quitar(ap); var q:=String(ap[1]); var k:=1 if q=="taxi" else (2 if q=="patrulla" else 0); var c:=nuevo("familiar" if k==1 else ("todocamino" if k==2 else Ciudad.COCHES[int(q.substr(5))]),Color(ap[4].r,ap[4].g,ap[4].b),k)
+	c.global_transform=Transform3D(Basis(Vector3.UP,atan2(ap[3].basis.z.x,ap[3].basis.z.z)),ap[3].origin); c.suelo_n=ap[3].origin.y; sueltos.append(c); return c
 func sacar(c: Coche) -> void:
 	for i in autos.size(): if autos[i].c==c: autos.remove_at(i); break
 	if not sueltos.has(c): sueltos.append(c)
@@ -134,3 +155,14 @@ func cercano(p: Vector3, r: float) -> Coche:
 	var m:=r; var o: Coche=null
 	for c in get_children(): if c is Coche and not c.quemado and c.global_position.distance_to(p)<m: m=c.global_position.distance_to(p); o=c
 	return o
+## Saca un círculo de dentro de los coches de verdad (parados o en marcha)
+func aparta(p: Vector2, r: float) -> Vector2:
+	for c in get_children():
+		if not (c is Coche): continue
+		var o:=Vector2(c.global_position.x,c.global_position.z); if absf(o.x-p.x)+absf(o.y-p.y)>5.5: continue
+		var u:=(p-o).rotated(c.rotation.y); var a: float=c.anc*.5; var b: float=c.larg*.5
+		if absf(u.x)<a+r and absf(u.y)<b+r:
+			if a+r-absf(u.x)<b+r-absf(u.y): u.x=(a+r)*(signf(u.x) if u.x!=0 else 1.0)
+			else: u.y=(b+r)*(signf(u.y) if u.y!=0 else 1.0)
+			p=o+u.rotated(-c.rotation.y)
+	return p

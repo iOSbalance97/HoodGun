@@ -95,7 +95,7 @@ func apoya(hs: Array, dt: float, ex: Vector2) -> void:
 	incl=incl.lerp(Vector2(pit+ex.x,rol+ex.y),minf(1,dt*7)); cuerpo.rotation.x=incl.x; cuerpo.rotation.z=incl.y
 	for i in 4: ruedas[i][0].position.y=lerpf(ruedas[i][0].position.y,DAT[tipo][2]+clampf(hs[i]-suelo_n,-.45,.45),minf(1,dt*14))
 func conducir(dt: float) -> void:
-	var d: Array=DAT[tipo]; var vmax: float=d[5]; var ac: float=d[6]
+	var d: Array=DAT[tipo]; var mj:=1.14 if has_meta("motor") else 1.0; var vmax: float=d[5]*mj; var ac: float=d[6]*mj*(1.0 if vida>30 else .7)
 	if quemado: gas=0;freno=0
 	var f:=0.0
 	if gas>.02: f+=ac*gas*(1.0-pow(clampf(vel/vmax,0,1),1.6)) if vel>=-.5 else 16.0*gas
@@ -117,6 +117,15 @@ func conducir(dt: float) -> void:
 	for s in[-.33,.33]:
 		var q=p2+Vector2(fr.x,fr.z)*larg*s; var c:=ciudad.choque_poste(q,anc*.46)
 		if c.size() and not fantasma:
+			var vv:=Vector3(velocity.x,0,velocity.z); var rm: Array=Ciudad.ROMPE.get(c[2],[])
+			if rm.size() and vv.length()>rm[0]:      # lo arranca y sigue
+				ciudad.rompe(c[3],vv); vel*=rm[2]; dano(rm[1]*.03+vv.length()*.05); Sonido.suena(juego,"metal",global_position,clampf(vv.length()-14,-14,3))
+				if self==juego.coche: juego.tiembla=maxf(juego.tiembla,.18); juego.destrozo(rm[1])
+				if c[2]=="hidrante": juego.surtidor(Vector3(c[3][0].x,c[3][6],c[3][0].y))
+				continue
+			if c[2] in["coche","taxi","patrulla"] and vv.length()>3.2:      # aparcado: pasa a ser un coche de verdad y sale empujado
+				var ap:=ciudad.de_poste(c[3])
+				if ap.size(): var o: Coche=juego.trafico.de_aparcado(ap); o.golpeado(vv*.55,vv.length()*.8); o.alarma=9.0
 			var n=(q-c[0]).normalized(); global_position+=Vector3(n.x,0,n.y)*c[1]; var im=-(velocity.x*n.x+velocity.z*n.y)
 			if im>1: vel*=.12 if im>4 else .6; lat*=.3
 			if im>4: juego.choque(self,im); dano(im*im*.05)
@@ -138,8 +147,28 @@ func rodar(dt: float, v: float, g: float) -> void:
 	for i in 4:
 		ruedas[i][1].rotation.x=rueda_a
 		if i<2: ruedas[i][0].rotation.y=g
-var empuje:=Vector3.ZERO
-func golpeado(v: Vector3, imp: float) -> void: empuje=v; dano(imp*imp*.04)
+var empuje:=Vector3.ZERO; var giro_e:=0.0; var alarma:=0.0; var al_t:=0.0
+func golpeado(v: Vector3, imp: float) -> void: empuje=v; giro_e=clampf(v.dot(global_basis.x)*.16,-1.6,1.6)*(1.0 if randf()<.5 else -1.0); dano(imp*imp*.04)
 func inercia(dt: float) -> bool:
 	if empuje.length()<.3: return false
-	velocity=empuje; velocity.y=0; move_and_slide(); global_position.y=piso(global_position); postura(dt); empuje=empuje.lerp(Vector3.ZERO,minf(1,dt*2.4)); return true
+	rotate_y(giro_e*dt); giro_e=lerpf(giro_e,0,minf(1,dt*2.2)); velocity=empuje; velocity.y=0; var va:=empuje; move_and_slide(); global_position.y=piso(global_position)
+	if get_slide_collision_count()>0:
+		var n:=get_slide_collision(0).get_normal(); var o=get_slide_collision(0).get_collider(); empuje=va.bounce(n)*.35
+		if o is Coche and va.length()>3 and o!=juego.coche: o.golpeado(va*.5,va.length()*.5)
+	for s in[-.33,.33]:
+		var q: Vector2=Vector2(global_position.x,global_position.z)-Vector2(global_basis.z.x,global_basis.z.z)*larg*s; var c:=ciudad.choque_poste(q,anc*.44)
+		if c.size():
+			var n: Vector2=(q-Vector2(c[0])).normalized(); global_position+=Vector3(n.x,0,n.y)*c[1]; var n3:=Vector3(n.x,0,n.y)
+			if empuje.dot(n3)<0: empuje=empuje.bounce(n3)*.3
+	postura(dt); empuje=empuje.lerp(Vector3.ZERO,minf(1,dt*2.4)); return true
+
+## Alarma de un aparcado al que han dado un golpe
+func pita(dt: float) -> void:
+	if alarma<=0: return
+	alarma-=dt; al_t-=dt
+	if al_t<=0: al_t=.75; Sonido.suena(juego,"claxon",global_position,-9,1.25)
+	luces(1.0 if fmod(alarma,.75)<.38 and alarma>0 else 0.0,0)
+func arregla() -> void:
+	vida=100; if humo: humo.queue_free(); humo=null
+	luces(0,0)
+func pinta(c: Color) -> void: color=c; caja.set_instance_shader_parameter("pintura",c)

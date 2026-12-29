@@ -25,6 +25,14 @@ func armar() -> void:
 	var b:=BoneAttachment3D.new(); b.bone_name="wrist_R"; sk.add_child(b); b.add_child(arma)
 	var d:=(sk.get_bone_global_rest(h.wrist_R).origin-sk.get_bone_global_rest(h.lowerarm01_R).origin).normalized()
 	arma.transform=Transform3D(Basis.looking_at(d,Vector3(0,0,-1)).rotated(Vector3(0,0,1),0),d*.085); arma.visible=false
+## Cambia lo que lleva en la mano
+var lleva:="pistola"; var tr0: Transform3D
+func empuna(a: String) -> void:
+	if arma==null: armar()
+	if lleva==a: return
+	if lleva=="pistola": tr0=arma.transform
+	lleva=a; arma.mesh=Ciudad.malla(a); arma.transform=tr0
+	if a=="bate": var d:=-tr0.basis.z; arma.transform=Transform3D(Basis.looking_at((Vector3(0,0,-1)*.92+d*.25).normalized(),d),tr0.origin)
 func color(ar: Color, ab: Color, pi_: Color, pe: Color, poli:=0.0) -> void:
 	malla.set_instance_shader_parameter("arriba",ar);malla.set_instance_shader_parameter("abajo",ab);malla.set_instance_shader_parameter("piel",pi_);malla.set_instance_shader_parameter("pelo",pe);malla.set_instance_shader_parameter("poli",poli)
 func azar() -> void:
@@ -92,7 +100,7 @@ func animar(dt: float, v: float, sentado:=false) -> void:
 		else: cambia("corre")
 		t+=dt*(v/VEL[base] if VEL.has(base) else 1.0); pon(clip(base),t,TODOS,1)
 		if apunta>.01: pon(clip("apunta"),0,ARR,apunta)
-		if golpe>0: golpe=0; gesto(["directo","jab","gancho"][absi(puno)%3],1.7); puno+=1
+		if golpe>0: golpe=0; gesto(["directo","jab","gancho"][absi(puno)%3] if lleva!="bate" or not arma or not arma.visible else ["batazo","batazo2"][absi(puno)%2],1.7 if lleva!="bate" else 1.15); puno+=1
 		if alto!="":
 			var c:=clip(alto); alto_t+=dt*alto_v; var k:=clampf(minf(alto_t/.09,(c.t-alto_t)/.16),0,1); pon(c,alto_t,ARR,k)
 			if alto_t>=c.t: alto=""

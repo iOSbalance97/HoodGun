@@ -1,10 +1,11 @@
 extends Node
 var juego; var modo:=""; var t:=0.0; var n:=0
+var oculta:=false
 func foto(nom: String) -> void:
 	if DisplayServer.get_name()=="headless": return
-	RenderingServer.render_loop_enabled=true   # solo se dibuja lo que se guarda
+	juego.hud.visible=true; RenderingServer.render_loop_enabled=true   # solo se dibuja lo que se guarda
 	for i in 4: await get_tree().process_frame
-	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("/tmp/fotos/%s.jpg"%nom,.9); print("foto ",nom," fps ",Engine.get_frames_per_second()," tris ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)," llamadas ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)); RenderingServer.render_loop_enabled=false
+	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("/tmp/fotos/%s.jpg"%nom,.9); print("foto ",nom," fps ",Engine.get_frames_per_second()," tris ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)," llamadas ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)); RenderingServer.render_loop_enabled=false; juego.hud.visible=not oculta
 func espera(s: float) -> void: await get_tree().create_timer(s).timeout
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute("/tmp/fotos")
@@ -18,6 +19,10 @@ func _ready() -> void:
 	elif modo=="vistas": await vistas()
 	elif modo=="pantalla": await pantalla()
 	elif modo=="sube": await sube()
+	elif modo=="audita": await audita()
+	elif modo=="mecanicas": await mecanicas()
+	elif modo=="mide": await mide()
+	elif modo=="historia": await historia()
 	elif modo=="gente": await vecinos()
 	elif modo=="puente": await puente()
 	elif modo=="menu": juego.hud.menu=true; juego.pausa(true); juego.hud.queue_redraw(); await foto("menu"); juego.opcion("estre"); await espera(.3); juego.hud.queue_redraw(); await foto("menu2")
@@ -78,6 +83,8 @@ func tactil() -> void:
 	b=juego.hud.bot.pausa[0]; dedo(2,b,true); await espera(.1); dedo(2,b,false); await espera(.2); print("menu ",juego.hud.menu," pausado ",get_tree().paused)
 	b=juego.hud.ops[0][0].get_center() if juego.hud.ops.size() else Vector2(s.x*.5-205,123); dedo(2,b,true); await espera(.1); dedo(2,b,false); await espera(.2); print("menu cerrado ",not juego.hud.menu)
 func tactil_coche() -> void:
+	var W: Vector3=juego.trama.siguiente().w; juego.jug.global_position=W+Vector3(.7,.3,0); await espera(.6); juego.hud.botones(); var z: Array=juego.hud.bot.get("accion",[]); print("arma accion ",z.size()>0)
+	if z.size(): dedo(6,z[0],true); await espera(.1); dedo(6,z[0],false); await espera(.5); print("arma mision ",juego.trama.act.get("t","no")); juego.hud.queue_redraw(); await foto("j9"); juego.trama.pierde("prueba")
 	var a: Array=juego.ciudad.aparcado(juego.foco(),200); juego.jug.global_position=a[3].origin+Vector3(0,.5,0)+a[3].basis.x*1.7; await espera(.6)
 	juego.hud.botones(); var b: Vector2=juego.hud.bot.coche[0]; dedo(3,b,true); await espera(.1); dedo(3,b,false); await espera(7); print("sube ",juego.en_coche()); juego.hud.botones()
 	var e: Array=juego.red.cerca(Vector2(juego.foco().x,juego.foco().z),2); var q: Array=juego.red.en(e[0],1,e[1],0); juego.coche.global_position=Vector3(q[0].x,0,q[0].y); juego.coche.rotation.y=atan2(-q[1].x,-q[1].y)
@@ -171,3 +178,153 @@ func sube() -> void:       # secuencia de entrar y salir, fotograma a fotograma
 		juego.paso_acto(1.0/60)
 		if int(juego.acto.get("t",0)*60)%36==18 and n<4: await foto("t%d"%n); n+=1
 	print("FUERA ",not juego.en_coche()," y ",juego.jug.global_position.y-Red.alt3(juego.jug.global_position)); juego.set_physics_process(true)
+
+## Mide sin dibujar: dónde están vecinos y coches y si algo se atraviesa
+func audita() -> void:
+	Engine.time_scale=1.0; var L:=[["Plaza",Vector3(8,1,14)],["Mercado",Vector3(-240,1,90)],["Comisaria",Vector3(570,1,60)],["Eugenia",Vector3(1020,1,-500)],["Ensanche",Vector3(1960,1,1790)],["Congosto",Vector3(220,1,760)]]
+	for l in L:
+		juego.viaja(l[1]); while not juego.listo: await get_tree().physics_frame
+		var es=juego.get_world_3d().direct_space_state; var m:={gente=0,edif=0,calz=0,solap=0,poste=0,flota=0,autos=0,csol=0,cedif=0,capar=0,parados=0,quietos=0}; var pr:={}; var salto:=0; var qu:={}
+		for s in 1800:
+			await get_tree().physics_frame
+			for a in juego.trafico.autos:
+				var id=a.c.get_instance_id(); var w: Vector3=a.c.global_position
+				if pr.has(id) and pr[id].distance_to(w)>1.6 and w.x<9000: salto+=1
+				if pr.has(id) and pr[id].distance_to(w)<.003: qu[id]=qu.get(id,0)+1
+				pr[id]=w
+			if s%60!=0 or s<240: continue
+			var N: Array=juego.gente.lista
+			for i in N.size():
+				var p: Dictionary=N[i]; if not p.vivo or p.cae>0: continue
+				var w: Vector3=p.n.global_position; if w.distance_to(juego.foco())>90: continue
+				m.gente+=1; var r=es.intersect_ray(PhysicsRayQueryParameters3D.create(w+Vector3(0,40,0),w+Vector3(0,.6,0),1)); if r and r.position.y>w.y+2.3: m.edif+=1
+				var c=juego.red.cerca(Vector2(w.x,w.z),1); if c[0]>=0 and juego.red.ar[c[0]][10]<5 and c[3]<juego.red.ar[c[0]][7]*.5-.3 and p.cruce==0: m.calz+=1
+				var g=es.intersect_ray(PhysicsRayQueryParameters3D.create(w+Vector3(0,1,0),w-Vector3(0,2,0),1)); if g and absf(g.position.y-w.y)>.22: m.flota+=1
+				if juego.ciudad.choque_poste(Vector2(w.x,w.z),.1).size(): m.poste+=1
+				if p.para>0: m.quietos+=1
+				for k in range(i+1,N.size()): if N[k].vivo and N[k].n.global_position.distance_to(w)<.45: m.solap+=1
+			var A: Array=juego.trafico.autos
+			for i in A.size():
+				var w: Vector3=A[i].c.global_position; if w.distance_to(juego.foco())>150: continue
+				m.autos+=1; var fr: Vector3=-A[i].c.global_basis.z
+				for k in range(i+1,A.size()): if A[k].c.global_position.distance_to(w)<3.2: m.csol+=1; if m.csol%5==1: print("BIEN csol ",w," v ",A[i].v," ",A[k].v," a ",A[i].a," ",A[k].a," s ",A[i].s," ",A[k].s," d ",A[i].d," ",A[k].d," lon ",juego.red.lon[A[i].a]," ",juego.red.lon[A[k].a]," par ",A[i].par," ",A[k].par," sal ",A[i].sal," ",A[k].sal)
+				var r=es.intersect_ray(PhysicsRayQueryParameters3D.create(w+Vector3(0,30,0),w+Vector3(0,1.9,0),1)); if r and r.position.y>w.y+2.5:
+					m.cedif+=1; if m.cedif%8==1: print("BIEN cedif ",w," v ",A[i].v," a ",A[i].a," tipo ",juego.red.ar[A[i].a]," d ",A[i].d," par ",A[i].par," alto ",r.position.y-w.y)
+				for q in[-1.5,0,1.5]: if juego.ciudad.choque_poste(Vector2(w.x+fr.x*q,w.z+fr.z*q),.75).size(): m.capar+=1; break
+		var at:=0; for q in qu: if qu[q]>1200: at+=1
+		print("AUDITA ",l[0]," ",m," saltos ",salto," atascados>20s ",at)
+
+func ok(n: String, b: bool, x="") -> void: print("BIEN " if b else "MAL ",n,"  ",x)
+func listo() -> void:
+	await get_tree().physics_frame
+	while not juego.listo: await get_tree().physics_frame
+func a_sitio(k: String) -> bool:
+	for q in juego.trama.puntos: if q.k==k: juego.viaja(q.p); await listo(); juego.jug.global_position=q.p+Vector3(0,.3,0); await espera(.6); return true
+	return false
+func mecanicas() -> void:
+	oculta=true; juego.hud.visible=false; var J=juego; var g=J.gente; J.hora=12.0
+	# armas
+	for a in J.ORDEN: J.tengo[a]=true; if J.ARMAS[a].has("carg"): J.muni[a]=200; J.en_carg[a]=J.ARMAS[a].carg
+	for a in J.ORDEN:
+		J.coge(a); J.sin_buscar(); J.jug.vida=100; J.cam_y=0.0; J.jug.cuerpo.rotation.y=0; await espera(.3)
+		var e: Dictionary=g.enemigo(J.jug.global_position+Vector3(0,0,-1.3 if not J.jug.arma else -11.0),"",80.0); e.para=1e9; e.alerta=0.0; e.n.global_position.y=Red.alt3(e.n.global_position)+.14; await espera(.2)
+		J.guion={apunta=J.jug.arma,ataca=true}; J.blanco=e if J.jug.arma else null; var t:=0.0; var c0: int=J.cargador
+		while e.vivo and t<14: await espera(.1); t+=.1; J.jug.vida=100
+		J.guion={}; ok("arma "+a,not e.vivo,"tarda %.1f s, gasta %d"%[t,c0-J.cargador]); await espera(.4); if a in["escopeta","bate","puno"]: await foto("arma_"+a)
+	J.coge("pistola"); J.en_carg.pistola=2; J.recarga_ya(); await espera(1.6); ok("recarga",J.cargador==12)
+	# te disparan
+	J.sin_buscar(); J.jug.vida=100; J.escudo=0; var e2: Dictionary=g.enemigo(J.jug.global_position+Vector3(0,0,-12),"pistola",60); e2.para=0.0; await espera(7); ok("enemigo dispara",J.jug.vida<100 or J.muerto_t>0,J.jug.vida); e2.mision=false; g.herir(e2,999,Vector3.UP)
+	# muerte y hospital
+	J.dinero=1000; J.jug.vida=5; J.hiere(50); await espera(4); await listo(); var h:=1e9; for s in J.hud.sitios: if s[0]=="hospital": h=minf(h,Vector2(s[2]-J.foco().x,s[3]-J.foco().z).length())
+	ok("hospital",h<60 and J.dinero==900 and J.jug.vida==100,"a %.0f m, %d €"%[h,J.dinero])
+	# salto y trepar
+	J.viaja(J.SITIOS[0]); await listo(); await espera(.5); var y0: float=J.jug.global_position.y; J.guion={salta=true}; var alto:=0.0; for i in 40: await get_tree().physics_frame; alto=maxf(alto,J.jug.global_position.y-y0)
+	J.guion={}; await espera(1); ok("salto",alto>.6 and alto<1.6,"%.2f m"%alto)
+	# caída
+	J.jug.vida=100; J.escudo=0; J.jug.global_position.y+=9; await espera(2.5); ok("caida",J.jug.vida<100 and J.jug.vida>20,J.jug.vida)
+	# tiendas
+	J.dinero=5000; J.jug.vida=40; J.escudo=0; J.tengo={puno=true}; J.muni={}; J.en_carg={}
+	await a_sitio("armeria"); ok("armería cerca",J.trama.cerca.get("k","")=="armeria",J.trama.cerca); J.trama.accion(); J.hud.queue_redraw(); await foto("armeria"); J.trama.compra("arma:escopeta"); J.trama.compra("muni:escopeta"); J.trama.compra("chaleco"); J.trama.compra("cerrar"); ok("compra",J.tengo.has("escopeta") and J.muni.escopeta==30 and J.escudo==100 and J.dinero==5000-950-70-200,J.dinero)
+	await a_sitio("bar"); J.trama.accion(); J.hud.queue_redraw(); J.trama.compra("come:100"); J.trama.compra("cerrar"); ok("bar",J.jug.vida==100)
+	await a_sitio("ropa"); J.trama.accion(); J.hud.queue_redraw(); await foto("ropa"); J.trama.compra("ropa:4"); J.trama.compra("cerrar"); ok("ropa",J.ropa==4)
+	await a_sitio("piso"); var h0: float=J.hora; J.trama.accion(); await espera(2.4); ok("piso",absf(fmod(J.hora-h0+24,24)-8)<.3,J.hora)
+	var T; for q in J.trama.puntos: if q.k=="taller": T=q; break
+	J.viaja(T.p); await listo(); var c=J.trafico.nuevo("berlina",Color.RED,0); c.global_position=T.p; c.suelo_n=T.p.y; J.trafico.sueltos.append(c); J.jug.global_position=T.p+Vector3(0,.3,0)-c.global_basis.x*1.7; await espera(.4); J.subir_bajar(); await espera(6); c.dano(50); await espera(.4)
+	ok("taller cerca",J.trama.cerca.get("k","")=="taller",str(J.trama.cerca)+str(J.en_coche())); J.trama.accion(); J.hud.queue_redraw(); await foto("taller"); J.trama.compra("repara"); J.trama.compra("motor"); J.trama.compra("pinta"); J.trama.compra("cerrar"); ok("taller",c.vida==100 and c.has_meta("motor"),c.vida)
+	J.emisora=0; J.radio(); await espera(.2); ok("radio",J.rad!=null and J.rad.stream!=null,str(J.EMI[J.emisora])+str(J.rad.stream.get_length())); await foto("radio")
+	# choques: farola, coche aparcado, valla
+	J.sin_buscar(); var rot:=0; var par:=0; var P: Array=[]; for k in J.ciudad.postes: P+=J.ciudad.postes[k]
+	var hechos:=0
+	for x in P:
+		if hechos>=14: break
+		if Vector2(J.foco().x,J.foco().z).distance_to(x[0])>150 or not J.ciudad.ROMPE.has(x[2]): continue
+		hechos+=1; var an:=randf()*TAU; c.global_position=Vector3(x[0].x+sin(an)*6,0,x[0].y+cos(an)*6); c.global_position.y=Red.alt3(c.global_position); c.suelo_n=c.global_position.y; c.rotation.y=an; c.vel=15; c.vida=100; var n0:=0; for k in J.ciudad.postes: n0+=J.ciudad.postes[k].size()
+		J.guion={gas=1.0}; await espera(.6); var n1:=0; for k in J.ciudad.postes: n1+=J.ciudad.postes[k].size()
+		if n1<n0: rot+=1
+		else: par+=1; print("BIEN no rompe ",x[2]," ",J.ciudad.ROMPE[x[2]]," vel ",c.vel," dist ",Vector2(c.global_position.x,c.global_position.z).distance_to(x[0])," quemado ",c.quemado)
+	J.guion={}; ok("romper mobiliario",rot>=hechos*.6,"%d de %d"%[rot,hechos]); J.sin_buscar(); await foto("choque"); await espera(1)
+	J.subir_bajar(true); await espera(.3)
+	# coche aparcado golpeado
+	J.viaja(J.SITIOS[0]); await listo(); await espera(.5); if not is_instance_valid(c): c=J.trafico.nuevo("berlina",Color.RED,0); J.trafico.sueltos.append(c)
+	var ap: Array=J.ciudad.aparcado(J.foco(),200); ok("hay aparcados",ap.size()>0)
+	if ap.size():
+		var s0: int=J.trafico.sueltos.size(); var w: Vector3=ap[3].origin; var fr: Vector3=ap[3].basis.z.normalized(); c.global_position=w+fr*9; c.suelo_n=c.global_position.y; c.rotation.y=atan2(fr.x,fr.z); J.coche=c; c.vel=16; c.conductor=J.jug; J.guion={gas=1.0}; for z in 9: await espera(.1); print("BIEN pos ",c.global_position-w," fr ",fr," cp ",J.ciudad.choque_poste(Vector2(w.x,w.z),.8).slice(1,3)," y ",w.y," ",ap[1])
+		J.guion={}; ok("aparcado se mueve",J.trafico.sueltos.size()>s0 or c.vel<9,"sueltos %d→%d vel %.1f"%[s0,J.trafico.sueltos.size(),c.vel]); await foto("choque2"); J.subir_bajar(true)
+	# explosión
+	c.dano(400); await espera(.35); await foto("explosion"); await espera(1); ok("explota",c.quemado)
+	# policía detiene
+	J.viaja(J.SITIOS[0]); await listo(); J.jug.vida=100; J.dinero=1000; J.delito(1.2); var td:=0.0; while J.muerto_t<=0 and td<90: await espera(.5); td+=.5; J.jug.vida=100; J.estrellas=1 if J.estrellas>1 else J.estrellas; if J.estrellas==0: J.delito(1.2)
+	ok("detenido",J.hud.gran=="DETENIDO","en %.0f s"%td); await espera(4); await listo(); ok("sale de comisaría",J.muerto_t<=0,J.foco())
+	# guardar
+	J.dinero=777; J.hora=5.5; J.trama.hechas=3; J.prueba="x"; J.guarda(); J.dinero=0; J.hora=1; J.trama.hechas=0; J.prueba=""; J.carga_partida(); ok("guardar",J.dinero==777 and J.trama.hechas==3 and absf(J.hora-5.5)<.01); DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ajustes.cfg"))
+func historia() -> void:
+	oculta=true; juego.hud.visible=false; var J=juego; var T=J.trama; J.hora=12.0; J.tengo={puno=true,pistola=true,subfusil=true}; J.muni={pistola=900,subfusil=2000}; J.en_carg={pistola=12,subfusil=30}
+	while T.hechas<T.M.size():
+		var m: Dictionary=T.siguiente(); var n0: int=T.hechas; J.viaja(m.w); await listo(); J.jug.global_position=m.w+Vector3(.6,.2,0); J.sin_buscar(); await espera(.5)
+		if T.cerca.get("k","")!="mision": ok(m.t+" inicio",false,str(T.cerca)+str(J.jug.global_position)+str(m.w)); T.hechas+=1; continue
+		T.accion(); await espera(.8); if n0<3: await foto("mision%d"%n0)
+		var t:=0.0; var ult:=-1; var tp:=0.0
+		while T.act.size() and t<400:
+			await espera(.25); t+=.25; J.jug.vida=100; J.escudo=100; if T.act.is_empty(): break
+			var s: Array=T.act.s[T.paso]; if T.paso!=ult: ult=T.paso; tp=0.0
+			tp+=.25; if tp>90: ok(m.t+" paso %d %s"%[T.paso,s[0]],false,"atascado "+str(T.est)); break
+			match s[0]:
+				"habla": T.dial_t=0
+				"ir","recoge","carrera","lleva":
+					var q: Vector3=T.est.get("p2",T.est.get("p",J.foco())); if J.en_coche(): J.coche.global_position=q+Vector3(0,.1,0); J.coche.vel=3.0 if s[0]=="carrera" else 0.0; J.coche.suelo_n=q.y; await listo()
+					elif s[0] in["carrera","lleva"]: var c=J.trafico.nuevo("deportivo",Color.RED,0); c.global_position=J.foco(); J.trafico.sueltos.append(c); J.subir_bajar(); await espera(5)
+					else: J.viaja(q); await listo(); J.jug.global_position=q+Vector3(0,.3,0)
+				"coche": if not J.en_coche() and J.acto.is_empty(): J.jug.global_position=T.est.coche.global_position-T.est.coche.global_basis.x*1.7+Vector3(0,.2,0); await listo(); await espera(.4); J.subir_bajar()
+				"mata":
+					if not T.est.creados: J.viaja(T.est.p); await listo(); J.jug.global_position=T.est.p+Vector3(3,.3,3)
+					J.coge("puno" if s[2]=="" else "subfusil"); J.guion={apunta=J.jug.arma,ataca=true}
+					var e=null; for x in T.est.get("mal",[]): if x.vivo: e=x; break
+					if e!=null and (tp>12 or not J.jug.arma):
+						var w: Vector3=e.n.global_position+Vector3(sin(e.n.rotation.y),0,cos(e.n.rotation.y))*-1.1; J.jug.global_position=w+Vector3(0,.2,0); J.cam_y=e.n.rotation.y+PI; J.jug.cuerpo.rotation.y=J.cam_y; J.blanco=e if J.jug.arma else null
+					elif e!=null: J.blanco=e
+					if fmod(tp,5)<.2 and n0==5: await foto("almacen")
+				"huye": await espera(1); J.sin_buscar()
+				"para": J.jug.global_position=T.est.coche.global_position+Vector3(5,.3,0); T.est.coche.dano(8)
+			if s[0]!="mata": J.guion={}
+		J.guion={}; ok(m.t,T.hechas==n0+1,"%.0f s"%t); if n0==0: await foto("superada")
+		if T.hechas==n0: T.pierde("prueba"); T.hechas+=1
+		if J.en_coche(): J.subir_bajar(true)
+	for k in["taxi","reparto","ronda"]:
+		J.viaja(J.SITIOS[0]); await listo(); J.sin_buscar(); await espera(.3); T.call(k); var t:=0.0
+		var c=J.trafico.nuevo("familiar",Color.WHITE,1); c.global_position=J.foco(); J.trafico.sueltos.append(c); if k!="ronda": J.subir_bajar(); await espera(5)
+		while T.act.size() and t<120:
+			await espera(.25); t+=.25; if T.act.is_empty(): break
+			if T.act.s[T.paso][0]=="habla": T.dial_t=0
+			elif T.est.has("p"):
+				if J.en_coche(): J.coche.global_position=T.est.p; J.coche.vel=0; J.coche.suelo_n=T.est.p.y; await listo()
+				else:
+					for x in T.est.get("mal",[]): J.gente.herir(x,999,Vector3.UP)
+					if not T.est.get("creados",true): J.viaja(T.est.p); await listo()
+		ok("trabajo "+k,T.fama[k]==1,"%.0f s, %d €"%[t,J.dinero]); if J.en_coche(): J.subir_bajar(true)
+
+func mide() -> void:
+	for x in ["nada","trama","gente","trafico","jug","hud","ciudad","todo"]:
+		if x=="todo": juego.process_mode=PROCESS_MODE_DISABLED
+		elif x!="nada": var o=juego.get(x); if o is Node: o.process_mode=PROCESS_MODE_DISABLED; if o is CanvasItem: o.visible=false
+		var s:=0; for i in 8: var t:=Time.get_ticks_msec(); await get_tree().process_frame; s+=Time.get_ticks_msec()-t
+		print("BIEN sin ",x," ",s/8)

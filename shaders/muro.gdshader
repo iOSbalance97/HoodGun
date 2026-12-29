@@ -10,7 +10,7 @@ uniform sampler2D foto: source_color, filter_linear_mipmap_anisotropic, repeat_d
 uniform float con_foto=0.;
 varying vec2 fuv;
 varying vec3 wp; varying vec3 wn; varying flat vec2 dat;
-const float ESC[8]={1.25,.55,.4,.3,.45,1.05,.4,.55};
+const float ESC[12]={1.25,.55,.4,.3,.45,1.05,.4,.55,.42,.33,.5,.62};
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float dentro(vec2 p,vec4 r){vec2 a=step(r.xy,p)*step(p,r.zw);return a.x*a.y;}
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;wn=NORMAL;dat=UV2;fuv=CUSTOM0.xy;}
@@ -19,7 +19,13 @@ void fragment(){
 	vec3 T=vec3(wn.z,0,-wn.x);vec2 m=abs(wn.y)>.5?wp.xz:vec2(dot(wp,T),-wp.y);
 	vec3 u=vec3(m*ESC[l],float(l));
 	vec3 base=texture(tc,u).rgb*COLOR.rgb*2.;vec3 arm=texture(ta,u).rgb;vec3 nm=texture(tn,u).xyz*2.-1.;
-	float man=texture(ruido,vec2(m.x*.05,m.y*.018)).r;base*=mix(.78,1.12,man);
+	float man=texture(ruido,vec2(m.x*.05,m.y*.018)).r;base*=mix(.74,1.14,man);
+	float ce=length(wp-CAMERA_POSITION_WORLD);float chu=texture(ruido,vec2(m.x*.62,m.y*.035)).g*.6+texture(ruido,vec2(m.x*2.1,m.y*.09)).r*.4;   // churretes verticales
+	float cerco=smoothstep(.52,.74,texture(ruido,vec2(m.x*.045,m.y*.06)+.37).g);base*=mix(vec3(1.),vec3(.80,.77,.72),cerco*(.35+.65*smoothstep(.4,.6,chu)));
+	if(l==2||l==3||l==6||l==9){float des=texture(tc,vec3(m*.13,9.)).r;base*=mix(1.,smoothstep(.12,.62,des)*.55+.62,.75);}      // revoco: manchas de años
+	else base*=mix(.86,1.12,texture(ruido,m*.21).b);
+	if(pl<.5&&UV.x>9.5){float mu=clamp(UV.x-10.,0.,1.);float d=mu*smoothstep(.62-.42*mu,.80-.25*mu,chu+.12);base*=mix(vec3(1.),vec3(.40,.37,.33),d*.72);base*=clamp(UV.y-10.,0.,1.);}
+
 	float ru=arm.g,me=0.,sp=.4;vec3 N=normalize(T*nm.x*.8+vec3(0,1,0)*nm.y*.8+wn*max(nm.z,.2));vec3 emi=vec3(0);
 	if(pl>.5&&UV.y<pl&&UV.y>=0.){
 		vec2 cel=floor(UV);vec2 c=UV-cel;float baja=step(UV.y,1.);

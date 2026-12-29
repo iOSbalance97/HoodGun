@@ -126,15 +126,25 @@ func _process(dt: float) -> void:
 	if humo_r: humo_t-=dt; humo_r.emitting=humo_t>0
 	mojado=move_toward(mojado,moj_q,dt*.4); cielo_t-=dt
 	if cielo_t<=0: cielo_t=.2; luz()
-	RenderingServer.global_shader_parameter_set("reloj",reloj_s); camara(dt)
+	RenderingServer.global_shader_parameter_set("reloj",reloj_s); camara(dt); nitidez(dt)
 	if refl_on and mojado>.05: reflejo()
+## Resolución automática: toda la nitidez que aguante el móvil sin bajar de fluidez
+var esc_n:=.8; var esc_t:=4.0; var esc_top:=1.0
+func nitidez(dt: float) -> void:
+	if OS.has_feature("editor") or DisplayServer.get_name()=="headless": return
+	esc_t-=dt
+	if esc_t>0 or get_tree().paused: return
+	esc_t=3.0; var f:=Engine.get_frames_per_second(); var mn: float=[.45,.6,.75][calidad]; var mx: float=minf(esc_top,[.7,.95,1.0][calidad]); var n:=esc_n
+	if f<40: n=maxf(mn,esc_n-.08); esc_top=maxf(mn,esc_n-.04)
+	elif f>=57: n=minf(mx,esc_n+.05)
+	if absf(n-esc_n)>.01: esc_n=n; get_viewport().scaling_3d_scale=n
 func luz() -> void:
 	var a:=(hora-6.7)/24.0*TAU*1.0; var el:=sin((hora-7.0)/13.6*PI) if hora>7.0 and hora<20.6 else -sin(fposmod(hora-20.6,24)/10.4*PI); var az:=lerpf(PI*.5,-PI*.5,clampf((hora-7.0)/13.6,0,1)); el=el*1.02
 	var d:=Vector3(sin(az)*cos(el),sin(el),cos(az)*cos(el)+.12).normalized(); var dia:=smoothstep(-.12,.16,d.y); noche=1.0-smoothstep(-.02,.17,d.y)
 	RenderingServer.global_shader_parameter_set("noche",noche); RenderingServer.global_shader_parameter_set("mojado",mojado); RenderingServer.global_shader_parameter_set("pendientes",1.0 if pend_on else 0.0)
-	cielo.set_shader_parameter("sol",d); cielo.set_shader_parameter("dia",dia); cielo.set_shader_parameter("nubes",.4+mojado*.55)
+	cielo.set_shader_parameter("sol",d); cielo.set_shader_parameter("dia",dia); cielo.set_shader_parameter("nubes",.27+mojado*.65)
 	var luna:=d.y<0.02; var ds:=Vector3(-.35,.8,.3).normalized() if luna else Vector3(d.x,maxf(d.y,.07),d.z).normalized(); sol.look_at_from_position(Vector3.ZERO,-ds,Vector3.UP); var cal:=smoothstep(.0,.42,d.y)
-	sol.light_color=Color(.55,.66,1) if luna else Color(1,.55,.3).lerp(Color(1,.93,.82),cal); sol.light_energy=(.22 if luna else lerpf(.25,1.75,smoothstep(.02,.35,d.y)))*(1.0-.55*mojado); sol.shadow_enabled=calidad>0 or not luna
+	sol.light_color=Color(.55,.66,1) if luna else Color(1,.55,.3).lerp(Color(1,.93,.82),cal); sol.light_energy=(.22 if luna else lerpf(.25,1.62,smoothstep(.02,.35,d.y)))*(1.0-.55*mojado); sol.shadow_enabled=calidad>0 or not luna
 	amb.ambient_light_energy=lerpf(6.8,.92,dia); amb.ambient_light_sky_contribution=1; amb.fog_light_color=Color(.07,.055,.06).lerp(Color(.70,.74,.78) if cal>.5 else Color(.72,.50,.40).lerp(Color(.62,.70,.80),cal*2),dia); amb.fog_density=.0013+.0012*mojado+.0007*noche; amb.tonemap_exposure=lerpf(1.25,.88,dia)
 	var p:=foco(); var l:=[]; var c:=Vector2i(floori(p.x/20),floori(p.z/20))
 	if noche>.05:
@@ -160,7 +170,7 @@ func reflejo() -> void:
 	t.origin.y=2*y-t.origin.y; var f:=func(v: Vector3): return Vector3(v.x,-v.y,v.z)
 	t.basis=Basis(f.call(t.basis.x),-f.call(t.basis.y),f.call(t.basis.z)); cam_r.global_transform=t; cam_r.fov=cam.fov
 func poner_calidad(q: int) -> void:
-	calidad=q; ciudad.radio=[2,3,4][q]; get_viewport().scaling_3d_scale=[.55,.7,.9][q]; trafico.tope=[14,22,30][q]; gente.tope=[14,24,34][q]; sol.directional_shadow_max_distance=[60,120,170][q]; vp.size=[Vector2i(320,148),Vector2i(480,222),Vector2i(720,332)][q]; reflejos()
+	calidad=q; ciudad.radio=[2,3,4][q]; esc_n=[.55,.8,1.0][q]; esc_t=4.0; esc_top=1.0; get_viewport().scaling_3d_scale=esc_n; trafico.tope=[14,22,30][q]; gente.tope=[14,24,34][q]; sol.directional_shadow_max_distance=[60,120,170][q]; vp.size=[Vector2i(320,148),Vector2i(480,222),Vector2i(720,332)][q]; reflejos()
 func reflejos() -> void:
 	var si:=refl_on and moj_q>.05; vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS if si else SubViewport.UPDATE_DISABLED
 	for m in["suelo","agua"]: ciudad.mat[m].set_shader_parameter("con_reflejo",1.0 if si else 0.0); if si: ciudad.mat[m].set_shader_parameter("reflejo",vp.get_texture())
@@ -235,8 +245,8 @@ func disparo() -> void:
 	if recarga>0: return
 	if cargador<=0:
 		if balas<=0: hud.aviso("Sin balas",1); return
-		recarga=1.1; hud.aviso("Recargando…",1); get_tree().create_timer(1.1).timeout.connect(func(): var n:=mini(12,balas); cargador=n; balas-=n; recarga=0); return
-	cargador-=1; var boca: Vector3=jug.cuerpo.arma.global_position; Sonido.suena(self,"disparo",boca,3); destello(boca); tiembla=.12; gente.asustar(boca,45); if testigos(60): delito(.35)
+		recarga=1.1; jug.cuerpo.gesto("recarga",1.5); hud.aviso("Recargando…",1); get_tree().create_timer(1.1).timeout.connect(func(): var n:=mini(12,balas); cargador=n; balas-=n; recarga=0); return
+	cargador-=1; jug.cuerpo.gesto("dispara",1.7); var boca: Vector3=jug.cuerpo.arma.global_position; Sonido.suena(self,"disparo",boca,3); destello(boca); tiembla=.12; gente.asustar(boca,45); if testigos(60): delito(.35)
 	var o:=cam.global_position; var d:=-cam.global_basis.z; var ini:=o+d*cam_d; var r:=rayo(ini,o+d*160,1|4); var lim: float=160.0 if r.is_empty() else o.distance_to(r.position); var mejor=null
 	for p in gente.lista:
 		if not p.vivo: continue

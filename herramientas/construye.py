@@ -3,7 +3,7 @@ import math,numpy as np,cv2,os
 import reconstruye as RC
 _T=cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../texturas/muro_color.jpg'));S=1024
 def lin(c): c=np.clip(np.asarray(c,float)/255,0,1);return np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
-MED=np.array([lin(_T[(i//4)*S:(i//4+1)*S,(i%4)*S:(i%4+1)*S].reshape(-1,3)[::97]).mean(0)[::-1] for i in range(8)])
+MED=np.array([lin(_T[(i//4)*S:(i//4+1)*S,(i%4)*S:(i%4+1)*S].reshape(-1,3)[::97]).mean(0)[::-1] for i in range(12)])
 def capa(bgr):
     """material y tinte (lineal RGB) para un color real"""
     b,g,r=[float(x) for x in bgr];hsv=cv2.cvtColor(np.uint8([[[b,g,r]]]),cv2.COLOR_BGR2HSV)[0,0];rgb=lin([r,g,b])

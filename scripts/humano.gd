@@ -1,6 +1,14 @@
 class_name Humano extends Node3D
-## Cuerpo con esqueleto animado por código.
+## Cuerpo con esqueleto. Animaciones: Universal Animation Library 1 y 2 (Quaternius, CC0), pasadas a nuestros huesos.
 var sk: Skeleton3D; var h:={}; var baja:={}; var fase:=0.0; var malla: MeshInstance3D; var arma: MeshInstance3D
+const HU:=["root","spine04","spine02","neck01","head","clavicle_L","upperarm01_L","lowerarm01_L","wrist_L","clavicle_R","upperarm01_R","lowerarm01_R","wrist_R","upperleg01_L","lowerleg01_L","foot_L","upperleg01_R","lowerleg01_R","foot_R"]
+const PA:=[-1,0,1,2,3,2,5,6,7,2,9,10,11,0,13,14,0,16,17]
+const QUIETOS:=["quieto","habla","cruzado","telefono","niega","come","apunta","dispara","recarga"]
+const NB:=19; const ARR:=[2,3,4,5,6,7,8,9,10,11,12]     # huesos de cintura para arriba
+const VEL:={anda=1.15,pasea=1.2,trota=3.1,corre=5.7,carga=.75}
+static var clips:={}; static var datos: PackedByteArray; static var ini:=0; static var dirs:={}; static var hechos:={}; static var ejes:={}
+var nom_m:=""; var reposo: Vector3; var ib: PackedInt32Array=[]; var pose: Array[Quaternion]=[]; var foto: Array[Quaternion]=[]; var cad:=Vector3.ZERO; var cad_f:=Vector3.ZERO
+var base:="quieto"; var t:=0.0; var fun:=1.0; var alto:=""; var alto_t:=0.0; var alto_v:=1.0; var alto_k:=0.0; var todo:=""; var todo_t:=0.0; var postura:="quieto"; var puno:=0
 var golpe:=0.0; var apunta:=0.0; var caido:=0.0; var aire:=0.0; var cab:=0.0; var mezcla:=0.0
 static var mat: ShaderMaterial
 const NOM:=["root","spine04","spine02","neck01","head","upperarm01_L","upperarm01_R","lowerarm01_L","lowerarm01_R","wrist_L","wrist_R","upperleg01_L","upperleg01_R","lowerleg01_L","lowerleg01_R","foot_L","foot_R","clavicle_L","clavicle_R"]
@@ -9,10 +17,9 @@ func crear(modelo: String) -> Humano:
 	var e: Node3D=(load("res://modelos/%s.glb"%modelo) as PackedScene).instantiate(); add_child(e)
 	sk=e.find_children("*","Skeleton3D",true,false)[0]; malla=e.find_children("*","MeshInstance3D",true,false)[0]; malla.material_override=mat; malla.layers=3
 	for n in NOM: h[n]=sk.find_bone(n)
-	for s in["L","R"]:
-		var a:=sk.get_bone_global_rest(h["upperarm01_"+s]).origin; var b:=sk.get_bone_global_rest(h["wrist_"+s]).origin; var d:=b-a
-		baja[s]=(atan2(absf(d.x),-d.y)-.13)*(1.0 if d.x<0 else -1.0)
-	fase=randf()*TAU; return self
+	nom_m=modelo; reposo=sk.get_bone_rest(h.root).origin; pose.resize(NB); foto.resize(NB)
+	for i in NB: pose[i]=Quaternion.IDENTITY; ib.append(h[HU[i]])
+	leer(); base="quieto"; t=randf()*2.0; return self
 func armar() -> void:
 	arma=MeshInstance3D.new(); arma.mesh=Ciudad.malla("pistola"); var m:=ShaderMaterial.new(); m.shader=load("res://shaders/objeto.gdshader"); arma.material_override=m
 	var b:=BoneAttachment3D.new(); b.bone_name="wrist_R"; sk.add_child(b); b.add_child(arma)
@@ -26,30 +33,74 @@ func azar() -> void:
 	var S:=[Color(.80,.58,.46),Color(.74,.50,.37),Color(.62,.40,.28),Color(.36,.21,.14),Color(.85,.64,.53),Color(.2,.115,.075)]
 	var H:=[Color(.03,.02,.015),Color(.10,.055,.03),Color(.22,.13,.06),Color(.4,.38,.36),Color(.35,.22,.09)]
 	color(R.pick_random(),P.pick_random(),S.pick_random(),H.pick_random())
-func g(n: String, q: Quaternion) -> void: sk.set_bone_pose_rotation(h[n],q)
-func rx(a: float) -> Quaternion: return Quaternion(Vector3.RIGHT,a)
+## Lee el archivo de animaciones una sola vez
+static func leer() -> void:
+	if clips.size(): return
+	datos=FileAccess.get_file_as_bytes("res://mapa/anim.bin"); var n:=datos.decode_u32(0); var j: Dictionary=JSON.parse_string(datos.slice(4,4+n).get_string_from_utf8()); clips=j.clips; dirs=j.dirs; ini=4+n
+## Giros locales de un clip para este cuerpo (se calculan la primera vez que hace falta)
+func clip(n: String) -> Dictionary:
+	var c: String=nom_m+n
+	if hechos.has(c): return hechos[c]
+	if not ejes.has(nom_m):
+		var e:=[]
+		for b in NB:
+			var q:=Quaternion.IDENTITY; var hb: String=HU[b]
+			if hb.begins_with("wrist"): q=e[b-1]
+			elif dirs.has(hb):
+				var hi:=-1
+				for k in NB: if PA[k]==b: hi=k
+				var d: Array=dirs[hb]; q=Quaternion((sk.get_bone_global_rest(h[HU[hi]]).origin-sk.get_bone_global_rest(h[hb]).origin).normalized(),Vector3(d[0],d[1],d[2]).normalized())
+				if hb.begins_with("clavicle"): q=Quaternion.IDENTITY
+			e.append(q)
+		ejes[nom_m]=e
+	var i: Dictionary=clips[n]; var E: Array=ejes[nom_m]; var N:=int(i.n); var qs: Array[Quaternion]=[]; qs.resize(N*NB); var hs: PackedVector3Array=[]; hs.resize(N); var o:=ini+int(i.o)*2; var gl: Array[Quaternion]=[]; gl.resize(NB)
+	for f in N:
+		for b in NB:
+			gl[b]=(Quaternion(datos.decode_s16(o)/32767.0,datos.decode_s16(o+2)/32767.0,datos.decode_s16(o+4)/32767.0,datos.decode_s16(o+6)/32767.0).normalized()*E[b]).normalized(); o+=8
+			if b>12 and (b-13)%3<2 and QUIETOS.has(n): gl[b]=Quaternion(Vector3.BACK,.12 if b<16 else -.12)*gl[b]
+			qs[f*NB+b]=gl[b] if b==0 else (gl[PA[b]].inverse()*gl[b]).normalized()
+		hs[f]=Vector3(datos.decode_s16(o),datos.decode_s16(o+2),datos.decode_s16(o+4))/10000.0; o+=6
+	hechos[c]={q=qs,h=hs,n=N,t=float(i.t),b=bool(i.b)}; return hechos[c]
+func pon(c: Dictionary, tt: float, hu: Array, k: float) -> void:
+	var f: float=(fposmod(tt,c.t) if c.b else clampf(tt,0,c.t))/c.t*(c.n-1); var a:=mini(int(f),c.n-2); var u:=f-a; var Q: Array[Quaternion]=c.q
+	for b in hu:
+		var q:=Q[a*NB+b].slerp(Q[(a+1)*NB+b],u); pose[b]=q if k>=1 else pose[b].slerp(q,k)
+	if hu.size()==NB: cad=cad.lerp((c.h as PackedVector3Array)[a].lerp(c.h[a+1],u),k)
+const TODOS:=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]
+func cambia(n: String) -> void:
+	if n==base: return
+	var fa:=t/float(clips[base].t); var paso: bool=VEL.has(base) and VEL.has(n); base=n; t=fa*float(clips[n].t) if paso else 0.0; corte()
+func corte() -> void:
+	for i in NB: foto[i]=pose[i]
+	cad_f=cad; fun=0.0
+## Gesto de brazos encima de lo que hagan las piernas
+func gesto(n: String, vel:=1.0) -> void: alto=n; alto_t=0.0; alto_v=vel
+## Acción de cuerpo entero: se queda en el último fotograma hasta que se quita con entero("")
+func entero(n: String) -> void:
+	if n==todo: return
+	corte(); todo=n; todo_t=0.0
 func animar(dt: float, v: float, sentado:=false) -> void:
-	golpe=maxf(0,golpe-dt*3.2)
-	mezcla=lerpf(mezcla,clampf(v/6.5,0,1),minf(1,dt*8)); var c:=mezcla; var an:=clampf(v/1.2,0,1)
-	fase=fmod(fase+dt*(2.2+v*1.62)*(1.0 if v>.1 else 0.0)*1.55,TAU); var s:=sin(fase); var k:=cos(fase); var resp:=sin(Time.get_ticks_msec()*.0018+baja.L)*.02
-	if sentado:
-		for q in["L","R"]: g("upperleg01_"+q,rx(1.45)); g("lowerleg01_"+q,rx(-1.25)); g("upperarm01_"+q,rx(.85)*Quaternion(Vector3.BACK,baja[q])); g("lowerarm01_"+q,cod(q,.45))
-		return
-	var amp:=lerpf(.42,.92,c)*an
-	pierna("L",s,k,amp,c,an); pierna("R",-s,-k,amp,c,an)
-	sk.set_bone_pose_position(h.root,sk.get_bone_rest(h.root).origin+Vector3(0,(absf(k)*.045-.03)*an*(1+c)-.03*c-aire*.0,0))
-	g("root",Quaternion(Vector3.UP,s*.10*an)*rx(-.05*an-.16*c)); g("spine04",Quaternion(Vector3.UP,-s*.10*an)*rx(resp)); g("spine02",Quaternion(Vector3.UP,-s*.12*an)*rx(-.02+resp)); g("neck01",rx(.03+.08*c)); g("head",Quaternion(Vector3.UP,s*.10*an+cab)*rx(.06*c))
-	var br:=lerpf(.38,.85,c)*an; var cd:=lerpf(.18,1.45,c)*maxf(an,.6)
-	brazo("L",-s*br,cd,.0); brazo("R",s*br,cd,.0)
-	if golpe>0:
-		var t:=sin(clampf(1.0-golpe,0,1)*PI); g("upperarm01_R",rx(1.5*t)*Quaternion(Vector3.BACK,baja.R)); g("lowerarm01_R",cod("R",1.6*(1.0-t))); g("spine02",Quaternion(Vector3.UP,.45*t)); g("upperarm01_L",rx(.7)*Quaternion(Vector3.BACK,baja.L)); g("lowerarm01_L",cod("L",1.7))
-	if apunta>.01:
-		var a:=apunta
-		g("upperarm01_R",Quaternion(Vector3.UP,.16*a)*rx(1.42*a)*Quaternion(Vector3.BACK,baja.R)); g("lowerarm01_R",cod("R",-.30*a)); g("upperarm01_L",Quaternion(Vector3.UP,-.52*a)*rx(1.30*a)*Quaternion(Vector3.BACK,baja.L)); g("lowerarm01_L",cod("L",-.05))
-	if aire>.5: g("upperleg01_L",rx(.7)); g("lowerleg01_L",rx(-1.0)); g("upperleg01_R",rx(-.1)); g("lowerleg01_R",rx(-.6))
-func cod(l: String, a: float) -> Quaternion:
-	var z:=Quaternion(Vector3.BACK,baja[l]); return z.inverse()*rx(a)*z
-func pierna(l: String, s: float, k: float, amp: float, c: float, an: float) -> void:
-	g("upperleg01_"+l,rx(s*amp+.10*c+.03)); g("lowerleg01_"+l,rx(-(maxf(0,k)*lerpf(.85,1.75,c)+.12*c)*an-.05)); g("foot_"+l,rx((-s*.18+maxf(0,-k)*.12)*an))
-func brazo(l: String, a: float, b: float, _x: float) -> void:
-	g("upperarm01_"+l,rx(a-.03)*Quaternion(Vector3.BACK,baja[l])); g("lowerarm01_"+l,cod(l,b))
+	fun=minf(1,fun+dt*6.0)
+	if todo!="":
+		todo_t+=dt; pon(clip(todo),todo_t,TODOS,1)
+	else:
+		if sentado: cambia("sentado")
+		elif aire>.5: cambia("cae")
+		elif v<.25: cambia(postura)
+		elif v<2.1: cambia("anda" if puno>=0 else "pasea")
+		elif v<4.55: cambia("trota")
+		else: cambia("corre")
+		t+=dt*(v/VEL[base] if VEL.has(base) else 1.0); pon(clip(base),t,TODOS,1)
+		if apunta>.01: pon(clip("apunta"),0,ARR,apunta)
+		if golpe>0: golpe=0; gesto(["directo","jab","gancho"][absi(puno)%3],1.7); puno+=1
+		if alto!="":
+			var c:=clip(alto); alto_t+=dt*alto_v; var k:=clampf(minf(alto_t/.09,(c.t-alto_t)/.16),0,1); pon(c,alto_t,ARR,k)
+			if alto_t>=c.t: alto=""
+	if fun<1:
+		var k:=fun*fun*(3-2*fun)
+		for i in NB: sk.set_bone_pose_rotation(ib[i],foto[i].slerp(pose[i],k))
+		sk.set_bone_pose_position(ib[0],reposo+cad_f.lerp(cad,k))
+	else:
+		for i in NB: sk.set_bone_pose_rotation(ib[i],pose[i])
+		sk.set_bone_pose_position(ib[0],reposo+cad)
+	if absf(cab)>.01: sk.set_bone_pose_rotation(ib[4],Quaternion(Vector3.UP,cab)*pose[4])

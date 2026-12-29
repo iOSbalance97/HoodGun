@@ -12,20 +12,31 @@ def prep(g):
     for k in 'zk HT OFF B BP BT CB CBT HA calles fach h01 areas Zona plano caja quad RL'.split(): globals()[k]=g[k]
     Z2=collections.defaultdict(Zona)
 # ---------------------------------------------------------------- piezas de fachada
-def hueco(m,x0,x1,y0,y1,s,t,sd,per=0.,fo=.17):
+def hueco(m,x0,x1,y0,y1,s,t,sd,per=0.,fo=.24):
     osc=tuple(c*.8 for c in s['tint'])
     m.lado('jamba',x0,y0,y1,-fo,0,1,(s['lay'],m.seed),osc);m.lado('jamba',x1,y0,y1,-fo,0,-1,(s['lay'],m.seed),osc);m.plano('jamba',x0,x1,y1,-fo,0,-1,(s['lay'],m.seed),osc);m.plano('jamba',x0,x1,y0,-fo,0,1,(s['lay'],m.seed),osc)
     m.pieza(t,x0,x1,y0,y1,-fo,s['marco'] if t==1 else s.get('cierre',(.38,.39,.40)),sd)
     if per>.1: m.pieza(2,x0+.03,x1-.03,y1-(y1-y0)*per,y1,-fo+.05,s.get('per',(.72,.71,.66)),sd)
-def pared(m,x0,x1,y0,y1,H):
-    H=[h for h in H if h[2]<y1 and h[3]>y0];ys=sorted({y0,y1,*[h[2] for h in H],*[h[3] for h in H]})
+def pared(m,x0,x1,y0,y1,H,pie=None,alero=0.):
+    """muro con huecos; en uv lleva la mugre (bajo ventanas y a pie de calle) y la sombra del alero"""
+    H=[h for h in H if h[2]<y1 and h[3]>y0];ys={y0,y1,*[h[2] for h in H],*[h[3] for h in H]}
+    if pie is not None and y0<pie+.75<y1: ys.add(pie+.75)
+    if alero and y1-.6>y0: ys.add(y1-.6)
+    ys=sorted(ys);R=lambda y:(.95*(1-min(1,max(0,(y-pie)/.75))) if pie is not None else 0.);S=lambda y:1-alero*(1-min(1,max(0,(y1-y)/.6)))
+    def celda(xa,xb,a,b):
+        if m.at: m.pared(xa,xb,a,b);return
+        co=sorted({xa,xb,*[min(xb,max(xa,v)) for h in H if abs(h[2]-b)<1e-3 for v in(h[0]-.06,h[1]+.06)]}) if b-a>.25 else [xa,xb]
+        for u,v in zip(co[:-1],co[1:]):
+            if v-u<1e-3: continue
+            c=(u+v)/2;w=1. if any(abs(h[2]-b)<1e-3 and h[0]-.07<c<h[1]+.07 for h in H) else .12;t=10+min(1,max(w,R(b)));i=10+min(1,max(.05,R(a)))
+            m.frente('muro',u,v,a,b,0,(m.lay,m.seed),m.tint,uv=[(i,10+S(a)),(t,10+S(b)),(t,10+S(b)),(i,10+S(a))])
     for a,b in zip(ys[:-1],ys[1:]):
         if b-a<1e-3: continue
         c=(a+b)/2;x=x0
         for h0,h1 in sorted((h[0],h[1]) for h in H if h[2]<c<h[3]):
-            if h0-x>1e-3: m.pared(x,h0,a,b)
+            if h0-x>1e-3: celda(x,h0,a,b)
             x=max(x,h1)
-        if x1-x>1e-3: m.pared(x,x1,a,b)
+        if x1-x>1e-3: celda(x,x1,a,b)
 def baranda(m,x0,x1,y,o,col,alt=1.0):
     m.pieza(3,x0,x1,y,y+alt,o,col);u=(3.05,math.floor(o*100)+alt/10+.002)
     m.lado('balcon',x0,y,y+alt,0,o,-1,u,col);m.lado('balcon',x1,y,y+alt,0,o,1,u,col)
@@ -446,6 +457,8 @@ def adorno(m,x0,x1,y0,y1,s,f,izq,der,prox):
         if a=='clasico': xm=(x0+x1)/2;F(xm-.10,xm+.10,y1-.02,y1+.24,.06)
         if s['frontis'] and f==0: m.caja(x0-.22,x1+.22,y1+.22,y1+.32,0,.18,c,'detalle')
     elif a=='ladrillo': m.frente('muro',x0-.16,x1+.16,y1,y1+.25,.03,(s['lay'],.4),oscuro(s['tint'],.70))
+    if a in('racional','moderno'):
+        k=s['marco'] if a=='moderno' else c;w=.06 if a=='moderno' else .10;F(x0-w,x0,y0-w,y1+w,.045,k);F(x1,x1+w,y0-w,y1+w,.045,k);F(x0,x1,y1,y1+w,.045,k)
     if s['cvs'] and x1-x0<1.7:
         w=(x1-x0)*.48
         if izq>w+.2: m.pieza(2,x0-.05-w,x0-.05,y0,y1,.055,s['cv'],.2)
@@ -566,7 +579,7 @@ def fachada_sitio(z,j,H,off):
             else:
                 if f==pl-1: fila((u,v,y+fh-1.55,y+fh-.55),3.)
                 for x in np.arange(u,v,1.2): m.frente('detalle',x,x+.05,y+.2,y+fh-1.7,.03,LI,tuple(v_*.6 for v_ in lin(rgb)))
-    pared(m,0,L,gm-.4,H,ho);pi=(.30,.30,.31)
+    pared(m,0,L,gm-.4,H,ho,pie=g0,alero=.35);pi=(.30,.30,.31)
     for u,v in([(0,L)] if not main else [(0,xe-ew/2),(xe+ew/2,L)]):
         if v-u>.3: m.caja(u,v,gm-.4,g0+.55,0,.05,pi,'detalle')
     m.caja(0,L,H-fr,H+.25,-.3,.16,c2,'pieza');m.caja(0,L,H+.25,H+.36,-.35,.24,bl,'pieza');m.frente('pieza',0,L,H-fr-.07,H-fr,.13,(8.5,100.),neon(c2))
@@ -629,11 +642,13 @@ def limpias(por):
             pal=LAD if lad else REV;rgbm=rgbm if lad else np.clip(rgbm.mean()+(rgbm-rgbm.mean())*1.7,0,255);d=lab_(rgbm);d_=[np.linalg.norm(lab_(c)-d)+rng.random()*4 for c in pal];rgb=pal[int(np.argmin(d_))]
         ll=collections.Counter()
         for (l_,c_),w_ in (C or {}).items(): ll[l_]+=w_
-        l=(max((q for q in ll if q in(0,1,5,7)),key=lambda q:ll[q],default=1) if lad else rng.choice([2,6,2]))
+        l=(max((q for q in ll if q in(0,1,5,7)),key=lambda q:ll[q],default=1) if lad else rng.choice([2,6,9,9,9]))
         if lad and l in(0,5) and rng.random()<.6: l=1
+        if lad and rng.random()<.45: l=11
         os_=rng.random()<.45
         s=dict(lay=l,tint=tuple(np.clip(lin(rgb)/MED[l],.1,1.98)),marco=(.74,.74,.72) if not os_ else rng.choice([(.10,.08,.07),(.16,.17,.18),(.30,.18,.10)]),per=rng.choice([(.74,.73,.69),(.66,.62,.54),(.40,.25,.15),(.78,.78,.76)]),bar=rng.choice([(.035,.035,.04),(.035,.035,.04),(.62,.62,.60),(.05,.12,.09)]),losa=rng.choice([(.66,.64,.60),(.58,.56,.52),(.72,.70,.67)]),alf=(.60,.58,.54),cornisa=rng.choice([(.60,.58,.53),(.50,.47,.43)]),solido=None)
-        c2=rng.choice([(168,163,152),(150,146,138),(188,172,148),(134,130,124),(196,190,178)]);s['b_lay'],s['b_tint']=(3,tuple(np.clip(lin(c2)/MED[3],.1,1.98))) if pl>=4 or not lad else (s['lay'],s['tint']);s['forj']=rng.choice([None,(.62,.60,.55),(.56,.54,.50)]) if pl>=4 else None;s['toldo']=rng.choice([(.012,.085,.036)]*3+[(.33,.05,.03),(.45,.33,.16),(.03,.07,.20)]);arquitectura(s,rng,pl,lad);est[ref]=s;return s
+        s['tint']=tuple(v*.90 for v in s['tint'])
+        c2=rng.choice([(168,163,152),(150,146,138),(188,172,148),(134,130,124),(196,190,178)]);bl_=rng.choice([3,8,8,10,9]);s['b_lay'],s['b_tint']=(bl_,tuple(np.clip(lin(c2)/MED[bl_],.1,1.98))) if pl>=4 or not lad else (s['lay'],s['tint']);s['forj']=rng.choice([None,(.62,.60,.55),(.56,.54,.50)]) if pl>=4 else None;s['toldo']=rng.choice([(.012,.085,.036)]*3+[(.33,.05,.03),(.45,.33,.16),(.03,.07,.20)]);arquitectura(s,rng,pl,lad);est[ref]=s;return s
     IX={tuple(np.round(fach[j][0],2)):j for j in J}
     for k in sorted({zk(*fach[j][0]) for j in J}|{(x+u,y+v) for x,y in {zk(*fach[j][0]) for j in J} for u in(-1,0,1) for v in(-1,0,1)}):
         if not os.path.exists(pares(k)): continue
@@ -750,7 +765,7 @@ def limpias(por):
             for x in po:
                 gx=g(x);w=rng.choice([.6,.7,.8]);r_=(x-w,x+w,gx+.1,gx+2.35);hueco(ms,*r_,sb,5,rng.random(),fo=.35);ho.append(r_);ms.caja(x-w-.1,x+w+.1,gx-.3,gx+.1,-.35,.32,(.46,.45,.43),'pieza')
                 if pl>=4 and rng.random()<.7: ms.caja(x-w-.5,x+w+.5,gx+2.62,gx+2.76,0,.9,s['losa'],'pieza')
-            k_=max(1,round(L/4.3));w=L/k_;sl=[];co_=bool(sh)
+            k_=max(1,round(L/4.3));w=L/k_;sl=[];co_=bool(sh);pl_=.5 if len(sh)>=2 else (.55 if frente and pl>=4 and L>6 and h01((ref,'loc'))<.4 else 0.)
             for i in range(k_):
                 x0,x1=i*w+.22,(i+1)*w-.22
                 for u,v in ocu:
@@ -762,16 +777,22 @@ def limpias(por):
                 if li: us[min(li,key=lambda i:abs((sl[i][0]+sl[i][1])/2-l[0]))]=l
             for i,(x0,x1) in enumerate(sl):
                 x=(x0+x1)/2;gx=g(x);l=us.get(i)
-                if l or (co_ and len(sh)>=2 and frente and rng.random()<.5):
+                if l or (frente and rng.random()<pl_):
                     l=l or ((0,)+inventa(rng));w2=min(x1-x0,4.2);u,v=x-w2/2,x+w2/2;frente_local(ms,u,v,gx,l[1],l[2],l[3],rng,off,sb);OFF[0]=off;ho.append((u,v,gx,gx+2.62))
                 else:
                     q=2 if x1-x0>3. else 1
                     for i_ in range(q):
                         xc=x0+(x1-x0)*(i_+.5)/q;r_=(xc-.55,xc+.55,gx+1.15,min(gx+2.35,h0-.3));hueco(ms,*r_,sb,1,rng.random(),rng.choice([0,.6,1.]));ho.append(r_);ms.pieza(3,r_[0]-.03,r_[1]+.03,r_[2]-.03,r_[3]+.03,.05,(.05,.05,.055))
-            pared(ms,0,L,gm-.4,h0,ho);pared(m,0,L,h0,H,hu)
+            pared(ms,0,L,gm-.4,h0,ho,pie=g0,alero=.25);pared(m,0,L,h0,H,hu,alero=.5)
             if s['b_lay']!=s['lay'] or s['forj']: m.caja(0,L,h0-.12,h0+.1,0,.05,s['losa'],'detalle')
             if s['forj'] and nf>=3:
                 for f in range(1,nf): m.caja(0,L,h0+f*fh-.12,h0+f*fh+.08,0,.03,s['forj'],'detalle')
+            if L>5 and rng.random()<.55:      # bajante de aguas
+                xb=.14 if rng.random()<.5 else L-.24;cb=rng.choice([(.30,.31,.32),(.50,.49,.46),(.24,.13,.08)]);m.caja(xb,xb+.10,g0,H-.35,.02,.12,cb,'detalle')
+            if frente and nf>=2 and L>3:
+                for x,w,t,ce,so in cols:
+                    for f in range(nf):
+                        if t!='t' and rng.random()<.07 and x+w/2+.95<L: q=m.p(x+w/2+.5,0,.02);Z2[zk(q[0],-q[2])].i['aire'].append((q[0],off+h0+f*fh+.55,q[2],math.atan2(nor[0],-nor[1]),1.,rng.random()))
             remate(m,L,H,h0,nf,fh,s,frente and pl<=7);azotea(bi,H,off,pl);OFF[0]=np.nan;HECHAS.add(j);BORRA.append((a,(b-a)/L,np.asarray(nor,float),L));n['trazadas']+=1;n['ventanas']+=len([1 for c_ in cols if c_[2]!='t'])*nf;n['terrazas']+=len([1 for c_ in cols if c_[2]=='t'])*nf
         pickle.dump({q:tuple(np.array(v[w],np.float32) for w in range(6)) for q,v in zf.m.items() if len(v[0])},open(f'/tmp/fz/{k[0]}_{k[1]}.pkl','wb'),4)
     dibuja_portales([j for j in PORT if j not in HECHAS]);print('  fachadas en limpio',dict(n))

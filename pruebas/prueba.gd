@@ -17,6 +17,7 @@ func _ready() -> void:
 	elif modo=="plaza": await plaza()
 	elif modo=="vistas": await vistas()
 	elif modo=="pantalla": await pantalla()
+	elif modo=="gente": await vecinos()
 	elif modo=="puente": await puente()
 	elif modo=="menu": juego.hud.menu=true; juego.pausa(true); juego.hud.queue_redraw(); await foto("menu"); juego.opcion("estre"); await espera(.3); juego.hud.queue_redraw(); await foto("menu2")
 	elif modo=="apunta": await apunta()
@@ -141,3 +142,15 @@ func pantalla() -> void:       # marcador, coche, GPS, mapa, menú y carga
 	juego.hora=14.5; await espera(1); juego.jug.arma=true; juego.dinero=42850; juego.poli_on=true; juego.estrellas=0; await espera(2); await foto("h0")
 	var c=juego.trafico.nuevo(OS.get_environment("CO") if OS.has_environment("CO") else "berlina",Color(.85,.28,.03),0); var a: int=juego.red.cerca(Vector2(juego.foco().x,juego.foco().z),1)[0]; var v: PackedVector2Array=juego.red.pts[a]; var d:=(v[1]-v[0]).normalized(); c.global_position=Vector3(v[0].x,.2+Red.alt(v[0].x,v[0].y),v[0].y); c.rotation.y=atan2(-d.x,-d.y); juego.trafico.sueltos.append(c); juego.jug.global_position=c.global_position+Vector3(1.5,.5,0); await espera(.5); juego.coche=null; juego.jug.visible=false; juego.coche=c; juego.jug.coche=c; c.ocupar(juego.jug); juego.cam_y=c.rotation.y+.5; juego.estrellas=3; juego.calor=4; juego.destino(Vector2(594,53),"Comisaría de Vallecas"); juego.estrellas=3; juego.guion={gas=1.0,dir=.5,mano=true}; await espera(2.2); await foto("h1"); juego.guion={}
 	juego.estrellas=0; juego.hud.gps=true; await espera(.3); await foto("h2"); juego.hud.gps=false; juego.hud.mapa=true; juego.hud.mc=Vector2(200,200); juego.hud.mz=.5; await espera(.3); await foto("h3"); juego.hud.mapa=false; juego.hud.menu=true; juego.pausa(true); await foto("h4"); juego.hud.menu=false; juego.pausa(false); juego.listo=false; juego.carga=.6; juego.hud.queue_redraw(); await foto("h5"); juego.listo=true
+
+func vecinos() -> void:       # posturas y golpes de la gente en la plaza
+	juego.hora=15; await espera(1); var G=juego.gente; var f: Vector3=juego.foco(); var P:=["telefono","cruzado","habla","anda","corre","muere","apunta"]
+	for i in 7:
+		var n=G.toma("policia" if i==6 else ["hombre","mujer","mayor","mujer_verano","hombre_verano","hombre"][i]); n.azar(); var w:=f+Vector3(-4.5+i*1.5,0,-6); w.y=Red.alt(w.x,w.z)+.14; n.global_position=w; n.rotation.y=PI+.4
+		if i==6: n.armar(); n.arma.visible=true
+		if i<3: n.postura=P[i]
+		for k in 40: n.animar(.03,1.3 if i==3 else (5.5 if i==4 else 0.0))
+		if i==5: n.entero("muere"); n.animar(2.4,0)
+		if i==6: n.apunta=1; n.animar(.03,0)
+	juego.cam_y=0; juego.cam_x=-.08; await espera(.6); await foto("g0")
+	juego.guion={mov=Vector2(0,-1),corre=true}; await espera(1.5); await foto("g1"); juego.guion={}

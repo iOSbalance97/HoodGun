@@ -25,14 +25,16 @@ func bucle() -> void:   # hilo propio: solo descomprime; las mallas se crean en 
 	while true:
 		sem.wait(); mtx.lock(); var q=cola.pop_front() if cola.size() else null; mtx.unlock()
 		if fin: return
-		if q!=null: leer(q[0],q[1])
+		if q!=null:
+			if q[1]=="": var fo:=fotos(q[0],true); mtx.lock(); listas.append({k=q[0],nit=fo}); mtx.unlock()
+			else: leer(q[0],q[1])
 func _exit_tree() -> void:
 	fin=true; sem.post(); if hilo.is_started(): hilo.wait_to_finish()
 func preparar() -> void:
 	hilo.start(bucle)
 	ruido=load("res://texturas/ruido.png")
 	for n in["suelo","muro"]: mat[n]=sm(n,{tc=load("res://texturas/%s_color.jpg"%n),tn=load("res://texturas/%s_normal.jpg"%n),ta=load("res://texturas/%s_arm.jpg"%n),ruido=ruido})
-	mat.techo=mat.suelo.duplicate(); mat.techo.set_shader_parameter("tejado",true); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.pieza=sm("pieza",{ruido=ruido}); mat.detalle=mat.pieza; mat.jamba=mat.muro; mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
+	mat.techo=mat.suelo.duplicate(); mat.techo.set_shader_parameter("tejado",true); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.pieza=sm("pieza",{ruido=ruido}); mat.detalle=mat.pieza; mat.balcon=mat.pieza; mat.jamba=mat.muro; mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
 	mat.obj=sm("objeto"); mat.toldo=sm("objeto",{modo=1}); mat.contenedor=sm("objeto",{modo=2}); mat.semaforo=sm("objeto",{modo=3}); mat.cocheM=sm("coche",{multi=true})
 	mat.corteza=sm("corteza",{tex=load("res://texturas/corteza_color.jpg")})
 	mat.hojas_arbol=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(1,1,1)}); mat.hojas_pino=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.45,.62,.42)}); mat.hojas_cipres=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.38,.5,.34)})
@@ -68,7 +70,18 @@ func actualizar(p: Vector3) -> void:
 				zonas[k].nodo.queue_free()
 			zonas.erase(k)
 	mtx.lock(); var l=listas.pop_front() if listas.size() else null; mtx.unlock()
-	if l!=null: pend.erase(l.k); montar(l)
+	if l!=null and l.has("nit"):
+		var z=zonas.get(l.k)
+		if z!=null:
+			z.pide=false; z.hd=true
+			if l.nit.has("f") and z.ml.has("foto"): z.ml.foto.set_shader_parameter("foto",ImageTexture.create_from_image(l.nit.f))
+			if l.nit.has("c") and z.ml.has("suelo"): z.ml.suelo.set_shader_parameter("cenital",ImageTexture.create_from_image(l.nit.c))
+	elif l!=null: pend.erase(l.k); montar(l)
+	if pend.is_empty():
+		for k in zonas:
+			var z=zonas[k]
+			if z==null or z.hd or z.pide or z.ml.is_empty() or Vector2((k.x+.5)*T-p.x,(k.y+.5)*T-p.z).length()>210.0: continue
+			z.pide=true; mtx.lock(); cola.append([k,""]); mtx.unlock(); sem.post(); break
 	for k in zonas:
 		var z=zonas[k]
 		if z==null: continue
@@ -83,7 +96,7 @@ func lista(p: Vector3) -> bool:
 		if not zonas.has(k) or (zonas[k]!=null and zonas[k].cuerpo==null and zonas[k].caras.size()): return false
 	return true
 func leer(k: Vector2i, ruta: String) -> void:
-	var f:=FileAccess.open(ruta,FileAccess.READ); var n:=f.get_32(); var b:=f.get_buffer(f.get_length()-4).decompress(n,FileAccess.COMPRESSION_DEFLATE)
+	var f:=FileAccess.open(ruta,FileAccess.READ); var n:=f.get_32(); var cb:=f.get_buffer(f.get_length()-4); var b:=cb.decompress(n,FileAccess.COMPRESSION_ZSTD if cb.decode_u32(0)==0xFD2FB528 else FileAccess.COMPRESSION_DEFLATE)
 	var hn:=b.decode_u32(0); var cab: Dictionary=JSON.parse_string(b.slice(4,4+hn).get_string_from_utf8()); var o:=4+hn
 	var caras:=PackedVector3Array(); var ms:=[]
 	for s in cab.s:
@@ -105,11 +118,17 @@ func leer(k: Vector2i, ruta: String) -> void:
 	var inst:={}
 	for q in cab.i:
 		var c:=int(cab.i[q]); inst[q]=b.slice(o,o+c*24).to_float32_array(); o+=c*24
-	var fo={}
+	var hd:=Vector2((k.x+.5)*T-foco.x,(k.y+.5)*T-foco.z).length()<230.0; var fo:=fotos(k,hd)
+	mtx.lock(); listas.append({hd=hd,fotos=fo,k=k,ms=ms,inst=inst,r=cab.r,caras=caras}); mtx.unlock()
+func fotos(k: Vector2i, hd: bool) -> Dictionary:
+	var fo:={}
 	for q in["f","c"]:
 		var rf:="res://fotos/%s_%d_%d.foto"%[q,k.x,k.y]
-		if FileAccess.file_exists(rf): var im:=Image.new(); im.load_webp_from_buffer(FileAccess.get_file_as_bytes(rf)); im.generate_mipmaps(); fo[q]=im
-	mtx.lock(); listas.append({fotos=fo,k=k,ms=ms,inst=inst,r=cab.r,caras=caras}); mtx.unlock()
+		if FileAccess.file_exists(rf):
+			var im:=Image.new(); im.load_webp_from_buffer(FileAccess.get_file_as_bytes(rf))
+			if not hd: im.shrink_x2()
+			im.generate_mipmaps(); fo[q]=im
+	return fo
 func v3(b: PackedByteArray) -> PackedVector3Array:
 	return b.to_vector3_array()
 func v2(b: PackedByteArray) -> PackedVector2Array:
@@ -143,11 +162,12 @@ func montar(l: Dictionary) -> void:
 		var ce:=ImageTexture.create_from_image(l.fotos.c)
 		for q in["suelo"]: ml[q]=mat[q].duplicate(); ml[q].set_shader_parameter("cenital",ce); ml[q].set_shader_parameter("con_cenital",1.0); ml[q].set_shader_parameter("origen",Vector2(l.k)*T); ml[q].set_shader_parameter("tejado",false)
 		suelos.append(weakref(ml.suelo))
-	var n:=Node3D.new(); add_child(n); var z:={nodo=n,cuerpo=null,caras=l.caras,forma=l.forma,postes=[],mm={}}
+	var n:=Node3D.new(); add_child(n); var z:={nodo=n,cuerpo=null,caras=l.caras,forma=l.forma,postes=[],mm={},ml=ml,hd=l.hd,pide=false}
 	for s in l.ms:
-		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,s[1],[],{},(Mesh.ARRAY_CUSTOM_RG_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if s[0]=="foto" else 0); am.surface_set_material(0,ml.get(s[0],mat.get(s[0],mat.muro))); var i:=MeshInstance3D.new(); i.mesh=am; i.layers=3 if s[0] in["muro","foto","pieza","techo"] else 1
-		i.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s[0] in["muro","foto","pieza","techo","seto"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(i)
-		if s[0] in["detalle","jamba"]: i.visibility_range_end=290.0
+		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,s[1],[],{},(Mesh.ARRAY_CUSTOM_RG_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if s[0]=="foto" else 0); am.surface_set_material(0,ml.get(s[0],mat.get(s[0],mat.muro))); var i:=MeshInstance3D.new(); i.mesh=am; i.layers=3 if s[0] in["muro","foto","pieza","balcon","techo"] else 1
+		i.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s[0] in["muro","foto","balcon","techo","seto"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(i)
+		if s[0] in["detalle","jamba"]: i.visibility_range_end=270.0
+		elif s[0]=="balcon": i.visibility_range_end=430.0
 	for q in l.mm:
 		if l.mm[q]==null: continue
 		var base:=q as String

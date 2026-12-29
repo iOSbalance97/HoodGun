@@ -375,21 +375,20 @@ for b in B:
         for v in list(b['p'].exterior.coords)[:-1:max(1,len(b['p'].exterior.coords)//6)]: caja(z,'muro',[(v[0]-.12,v[1]),(v[0]+.12,v[1])],.24,-1.5,b['h'],3,G)
 OFF[0]=np.nan;print('edificios listos',len(aristas))
 REAL={}
+CAC=os.environ.get('CACHE','/home/claude/datos/real')
 if ACT:
-    import proyecta as PR,cv2
-    M=PR.Malla(MALLA);cal=[]
-    for c in calles:
-        if c['c'] in('service',): continue
-        for d in np.arange(0,c['L'].length,3):
-            for o in(-2,0,2):
-                q=c['L'].interpolate(d);e=c['L'].interpolate(min(c['L'].length,d+.5));l=max(.01,math.dist((q.x,q.y),(e.x,e.y)));cal.append((q.x+(e.y-q.y)/l*o,-(q.y-(e.x-q.x)/l*o)))
-    cal=np.array(cal);os.makedirs(f'{OUT}/../fotos',exist_ok=True)
+    import proyecta as PR,cv2,pickle,time,resource
+    os.makedirs(CAC,exist_ok=True);os.makedirs(f'{OUT}/../fotos',exist_ok=True);M=PR.Malla(MALLA)
+    TM=cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../texturas/suelo_color.jpg'))
     por=collections.defaultdict(list)
     for i,a in enumerate(aristas):
         if B[a[0]]['real']: por[zk((a[1][0]+a[2][0])/2,(a[1][1]+a[2][1])/2)].append(i)
-    for (kx,ky) in sorted(ACT):
-        zx,zz=kx*T,-(ky+1)*T;print('zona real',kx,ky);M.zona(zx,zz,zx+T,zz+T,40);z=Z[(kx,ky)]
-        cc=cal[(abs(cal[:,0]-zx-T/2)<T/2+40)&(abs(cal[:,1]-zz-T/2)<T/2+40)];g=PR.terreno(M,cc,zx,zz,zx+T,zz+T);
+    reza=collections.defaultdict(list)
+    for b in B:
+        if b['real']: c=b['p'].representative_point();reza[zk(c.x,c.y)].append(b)
+    def zona_real(kx,ky):
+        fach=[]
+        zx,zz=kx*T,-(ky+1)*T;print('zona real',kx,ky);M.zona(zx,zz,zx+T,zz+T,30);z=Zona()
         g=lambda x,z:RL.h(x,z)+RL.o
         def sobre(P,b):          # altura real del tejado en puntos (E,N), filtrada
             P=np.asarray(P,float).reshape(-1,2);n=len(P);o=np.array([(dx,dy) for dx in(-.35,0,.35) for dy in(-.35,0,.35)]);Q=(P[:,None]+o[None]).reshape(-1,2);h=M.alto(Q[:,0],-Q[:,1]).reshape(n,9);h=np.nanmedian(h,1);h=h-RL.o-b['off']
@@ -403,7 +402,7 @@ if ACT:
             b['Hr']=float(m);return b['Hr']
         def borde(P,b,n=None):     # cota del alero, un poco hacia dentro
             H=base(b)
-            if not b['fiable']: return np.full(len(P),H)
+            if not b['fiable'] or b['n']>3 or b['p'].area<14: return np.full(len(P),H)
             P=np.asarray(P,float);Q=P-np.asarray(n)*.75 if n is not None else P;h=sobre(Q,b);h=np.where(np.isnan(h),H,h);m_=np.median(h);h=np.clip(h,m_-1.5,m_+1.5);return np.clip(h,H-3.2,H+3.2)
         mu=[];dat=[]
         for i in por[(kx,ky)]:
@@ -418,7 +417,7 @@ if ACT:
             if low>=hh.max()-.15: continue
             mu.append((a,q,(nx,ny),low,float(hh.max())));dat.append((bi,pt,hh,low,L,i))
         if os.environ.get('VOLCAR'):
-            import pickle;pickle.dump((mu,[(B[d[0]]['ref'],B[d[0]]['n'],B[d[0]]['y'],B[d[0]]['u'],d[4]) for d in dat],PR.parches(M,g,mu)),open(os.environ['VOLCAR']+f'_{kx}_{ky}.pkl','wb'));continue
+            pickle.dump((mu,[(B[d[0]]['ref'],B[d[0]]['n'],B[d[0]]['y'],B[d[0]]['u'],d[4]) for d in dat],PR.parches(M,g,mu)),open(os.environ['VOLCAR']+f'_{kx}_{ky}.pkl','wb'));return
         import reconstruye as RC,construye as CO
         OFF[0]=np.nan;pat=PR.parches(M,g,mu,[B[d[0]]['off']+RL.o for d in dat]);an=[RC.analiza(*pat[k],mu[k][3],mu[k][4],B[dat[k][0]]['n']) for k in range(len(mu))]
         cr=collections.defaultdict(list)       # color de cada edificio: el de sus paredes al sol
@@ -435,9 +434,10 @@ if ACT:
             if e is not None:       # mismo tono de pared que el resto del edificio, salvo que sea de otro color
                 l1,l0=[cv2.cvtColor(np.uint8([[np.clip(q,0,255)]]),cv2.COLOR_BGR2LAB)[0,0].astype(float) for q in(c,e['color'])]
                 c=e['color'] if np.hypot(*(l1-l0)[1:])<17 else CO.mezcla([(np.clip(c*np.clip(140/max(50,c.mean()),.85,1.9),20,240),1.)])
-            return r['img'],r['ok'],r['color'],c,r.get('sombra',0.)
+            return r['img'],r['ok'],r['color'],c,r.get('sombra',0.),r
+        for k,r in enumerate(an): r['lo']=mu[k][3]
         ATL=CO.Atlas([luz_de(k) for k in range(len(an))])
-        open(f'{OUT}/../fotos/f_{kx}_{-ky-1}.foto','wb').write(cv2.imencode('.webp',ATL.A,[cv2.IMWRITE_WEBP_QUALITY,82])[1].tobytes());print('  atlas',ATL.A.shape)
+        open(f'{OUT}/../fotos/f_{kx}_{-ky-1}.foto','wb').write(cv2.imencode('.webp',ATL.A,[cv2.IMWRITE_WEBP_QUALITY,70])[1].tobytes());print('  atlas',ATL.A.shape)
         dfl=dict(color=None,paso=3.1,fh=3.,f0=.3,w=1.25,h=1.3,y0=.95,per=np.array([205,212,215.]),marco=(.72,.72,.70),cornisa=(.5,.48,.45));nv=nt=0
         for k,(bi,pt,hh,low,L,i) in enumerate(dat):
             b=B[bi];a,q,nn,lo,hi=mu[k];r=an[k];e=est.get(b['ref'],dfl);c=e['color'];rng=random.Random(k*7919+kx*31+ky)
@@ -447,17 +447,16 @@ if ACT:
             lay,tin=CO.capa(c) if c is not None else (b['lay'],b['tint'])
             medi=low>0 or any(B[jj]['ref']!=b['ref'] for jj in veci.get(i,()) if jj!=bi)
             OFF[0]=b['off'];gr=[HT(*(a+(q-a)*w))-b['off'] for w in np.linspace(0,1,max(2,int(L/5)+1))]
-            CO.levanta(z,a,q,nn,lo,np.maximum(hh,lo+.05),r,lay,tin,h01((b['ref'],1))*.9+.05,rng,not medi,e,gr,ATL.R[k]);nv+=len(r['ventanas']);nt+=len(r['terrazas'])
+            CO.levanta(z,a,q,nn,lo,np.maximum(hh,lo+.05),r,lay,tin,h01((b['ref'],1))*.9+.05,rng,not medi,e,gr,ATL.R[k],b['kind'],b['n']);nv+=len(r['ventanas']);nt+=len(r['terrazas'])
             if L>2 and lo<.1: fach.append(((a+q)/2,a,q,nn,L,bi))
         print('  ventanas',nv,'terrazas',nt,'toldos',sum(len(r['toldos']) for r in an),'cobertura',round(float(np.mean([r['cob'] for r in an])),2))
         C_,hs=PR.cenital(M,g,zx,zz,T);na=0
-        TM=cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../texturas/suelo_color.jpg'));TT={8:CO.lin(TM[2048:3072,0:1024].reshape(-1,3)[::99]).mean(0)[::-1],6:CO.lin(TM[1024:2048,2048:3072].reshape(-1,3)[::99]).mean(0)[::-1]}
+        TT={8:CO.lin(TM[2048:3072,0:1024].reshape(-1,3)[::99]).mean(0)[::-1],6:CO.lin(TM[1024:2048,2048:3072].reshape(-1,3)[::99]).mean(0)[::-1]}
         def TJ(b):
             k=np.zeros(C_.shape[:2],np.uint8);cv2.fillPoly(k,[np.int32([((x-zx)*2048/T,(-y-zz)*2048/T) for x,y in b['p'].exterior.coords])],1);px=C_[k>0][:,:3]
             if len(px)<20: return (1.,1.,1.),False
             c=np.median(px[px.mean(1)>=np.percentile(px.mean(1),40)],0).astype(float);teja=c[2]>c[0]*1.13 and c[2]>75;l=CO.lin(c)[::-1];return tuple(np.clip(l/TT[8 if teja else 6]*1.05,.25,1.9)),bool(teja)
-        for b in B:          # tejados con su forma real
-            if not b['real']: continue
+        for b in reza[(kx,ky)]:          # tejados con su forma real
             c=b['p'].representative_point()
             if zk(c.x,c.y)!=(kx,ky): continue
             OFF[0]=b['off'];H=base(b);xx0,yy0,xx1,yy1=b['p'].bounds;pol=shapely.segmentize(b['p'],2.6);inn=b['p'].buffer(-1.1);G_=np.array([(x,y) for x in np.arange(xx0+1,xx1,2.2) for y in np.arange(yy0+1,yy1,2.2)]).reshape(-1,2)
@@ -503,7 +502,44 @@ if ACT:
                     if d_>.05: quad(z,k_,a_,b_,HA-.05,HA+al,((b_[1]-a_[1])/d_,0,(b_[0]-a_[0])/d_),0,d_,0,al,(ly,0),ti)
             v=tri(q);z.add(k_,[(x,HA+al,-y) for x,y in v],[(0,1,0)]*len(v),[(0,0)]*len(v),[(ly,0)]*len(v),[ti]*len(v))
         print('  jardineras y setos',nb)
-        open(f'{OUT}/../fotos/c_{kx}_{-ky-1}.foto','wb').write(cv2.imencode('.webp',C_,[cv2.IMWRITE_WEBP_QUALITY,80])[1].tobytes())
+        open(f'{OUT}/../fotos/c_{kx}_{-ky-1}.foto','wb').write(cv2.imencode('.webp',cv2.resize(C_,(1536,1536),interpolation=cv2.INTER_AREA),[cv2.IMWRITE_WEBP_QUALITY,58])[1].tobytes())
+        dm={k:tuple(np.array(v[w],np.float32) for w in range(6)) for k,v in z.m.items()}
+        pickle.dump(dict(m=dm,i=dict(z.i),at=np.array(getattr(z,'at',[]),np.float32),f=[(np.asarray(e[0]),np.asarray(e[1]),np.asarray(e[2]),tuple(e[3]),e[4],e[5]) for e in fach]),open(f'{CAC}/t_{kx}_{ky}','wb'),4);os.rename(f'{CAC}/t_{kx}_{ky}',f'{CAC}/{kx}_{ky}.pkl')
+    ORD=[tuple(q) for q in json.load(open(os.environ['ORDEN']))] if os.environ.get('ORDEN') else sorted(ACT)
+    ORD=[q for q in ORD if q in ACT and not os.path.exists(f'{CAC}/{q[0]}_{q[1]}.pkl')]
+    def hijo(q):
+        import gc,traceback;gc.disable();cv2.setNumThreads(1);t0=time.time()
+        try: zona_real(*q)
+        except Exception: traceback.print_exc();open(f'{CAC}/{q[0]}_{q[1]}.mal','w').write('1')
+        print('HECHA',q,round(time.time()-t0,1),'s mem',resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024,flush=True)
+    if ORD:       # un proceso por zona: al acabar devuelve toda la memoria; si lo matan, se repite
+        import gc;gc.collect();gc.freeze();NP=int(os.environ.get('NP','2'));viv={};cola=list(ORD);veces=collections.Counter();ult=0
+        def libre(): return int([l for l in open('/proc/meminfo') if l.startswith('MemAvailable')][0].split()[1])//1024
+        while cola or viv:
+            lis=[q for q in cola if not MALLA.endswith('fina') or os.path.exists(f'{MALLA}/ok_{q[0]}_{q[1]}')]
+            if lis and (not viv or len(viv)<NP and libre()>2500 and time.time()-ult>7):
+                q=lis[0];cola.remove(q);veces[q]+=1;h=os.fork()
+                if h==0:
+                    try: hijo(q)
+                    finally: sys.stdout.flush();os._exit(0)
+                viv[h]=q;ult=time.time();continue
+            h,e=os.waitpid(-1,os.WNOHANG) if viv else (0,0)
+            if h:
+                q=viv.pop(h)
+                if not os.path.exists(f'{CAC}/{q[0]}_{q[1]}.pkl'):
+                    print('FALLA',q,e,flush=True)
+                    if veces[q]<3: cola.append(q)
+            else: time.sleep(.3)
+    if os.environ.get('SOLO_REAL'): print('REALES LISTAS');sys.exit()
+    for (kx,ky) in ACT:
+        f_=f'{CAC}/{kx}_{ky}.pkl';Z[(kx,ky)]
+        if os.path.exists(f_): fach.extend(pickle.load(open(f_,'rb'))['f'])
+def une_real(k,z):
+    f_=f'{CAC}/{k[0]}_{k[1]}.pkl'
+    if not ACT or k not in ACT or not os.path.exists(f_): return {}
+    d=pickle.load(open(f_,'rb'))
+    for q,v in d['i'].items(): z.i[q].extend(v)
+    z.at=d['at'];return d['m']
 # muros, vallas y setos
 for ns,t in ways.values():
     k=t.get('barrier')
@@ -660,9 +696,14 @@ for g,t in areas:
     if t.get('shop') or t.get('amenity'): c=g.representative_point();rot(t,c.x,c.y)
 print('rótulos',nr)
 # ---------------------------------------------------------------- guardar
-FMT=[]; tot=0; nz=0
-for (kx,ky),z in Z.items():
-    if kx not in KX or ky not in KY: continue
+import zstandard;ZC=zstandard.ZstdCompressor(level=19,threads=2);FMT=[]; tot=0; nz=0
+for (kx,ky) in list(Z):
+    z=Z.pop((kx,ky))
+    if kx not in KX or ky not in KY or os.environ.get('SOLOZ') and f'{kx},{ky}' not in os.environ['SOLOZ'].split(): continue
+    RE=une_real((kx,ky),z)
+    for k in set(z.m)|set(RE):
+        a_=z.m[k] if k in z.m else None;e_=RE.get(k)
+        if e_ is not None: z.m[k]=e_ if a_ is None or not len(a_[0]) else tuple(np.concatenate([np.array(a_[w],np.float32).reshape((-1,)+e_[w].shape[1:]),e_[w]]) for w in range(6))
     cab={'s':[],'i':{},'r':[list(r[:2])+[round(float(v),2) for v in(r[2],r[3]+HT(r[2],-r[4]),r[4],r[5])] for r in z.rot]};bl=[];off=0
     for k,(p,n,u,u2,c,of) in z.m.items():
         if k in('suelo','techo') : u2=[(0,0)]*len(p) if False else u2
@@ -686,7 +727,7 @@ for (kx,ky),z in Z.items():
         if k not in('toldo','aire') and len(a): a[:,1]+=RL.h(a[:,0],a[:,2])
         cab['i'][k]=len(a);bl.append(a.tobytes())
     h=json.dumps(cab,ensure_ascii=False,separators=(',',':')).encode();h+=b' '*(-len(h)%4)
-    raw=np.uint32(len(h)).tobytes()+h+b''.join(bl);co=zlib.compress(raw,9)
+    raw=np.uint32(len(h)).tobytes()+h+b''.join(bl);co=ZC.compress(raw)
     open(f'{OUT}/z_{kx}_{-ky-1}.bin','wb').write(np.uint32(len(raw)).tobytes()+co);tot+=len(co);nz+=1
 print('zonas',nz,'MB',round(tot/1e6,1))
 # red de calles para tráfico, GPS y nombres

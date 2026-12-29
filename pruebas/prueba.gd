@@ -15,6 +15,7 @@ func _ready() -> void:
 	if modo=="fotos": await fotos()
 	elif modo=="tactil": await tactil(); await tactil_coche(); await tactil_mapa()
 	elif modo=="plaza": await plaza()
+	elif modo=="vistas": await vistas()
 	elif modo=="apunta": await apunta()
 	elif modo=="patrulla": await patrulla()
 	else: await juega()
@@ -85,7 +86,22 @@ func plaza() -> void:
 	for v in L:
 		juego.jug.global_position=juego.acera(v[1])+Vector3(0,.4,0); await espera(.6); await vista(v[0],juego.foco(),v[2],v[3],v[4],v[5])
 	juego.set_process(false); juego.hora=11.0; juego.moj_q=0; juego.mojado=0; juego.luz(); juego.hud.visible=false; juego.jug.visible=false
-	for v in[["q0",Vector3(8,3,-52),Vector3(-20,6,-75)],["q1",Vector3(-22,3,-30),Vector3(-40,7,-62)],["q2",Vector3(8,3,-52),Vector3(-20,6,-75)],["q3",Vector3(-6.0,2,-162.0),Vector3(17.0,2,-251.0)],["q4",Vector3(17.0,2,-251.0),Vector3(-6.0,2,-162.0)]]:
+	for v in[["q0",Vector3(2,3.5,8),Vector3(38,5,-12)],["q1",Vector3(2,3.5,8),Vector3(38,5,-12)],["q2",Vector3(1100,45,-600),Vector3(1100,0,-480)],["q3",Vector3(1000,40,-420),Vector3(1100,0,-500)],["q4",Vector3(1800,45,1620),Vector3(1900,0,1720)],["q5",Vector3(-130,3,40),Vector3(-100,5,90)],["q6",Vector3(70,3,-60),Vector3(110,6,-20)]]:
 		juego.cam.global_position=v[1]+Vector3(0,Red.alt3(v[1]),0); juego.cam.look_at(v[2]+Vector3(0,Red.alt3(v[2]),0)); await foto(v[0])
 	juego.hud.visible=true; juego.jug.visible=true
 	juego.set_process(false); juego.hora=12; juego.moj_q=0; juego.mojado=0; juego.luz(); juego.cam.global_position=Vector3(8,70,110); juego.cam.look_at(Vector3(8,0,0)); await foto("p6")
+func vistas() -> void:       # VIS="nombre:x,alto,z:x,alto,z;..."
+	await espera(.5); juego.set_process(false); juego.hora=11.0; juego.moj_q=0; juego.mojado=0; juego.luz(); juego.hud.visible=false; juego.jug.visible=false
+	for t in OS.get_environment("VIS").split(";"):
+		var q:=t.split(":"); var a:=q[1].split_floats(","); var b:=q[2].split_floats(","); var p:=Vector3(a[0],a[1],a[2]); var o:=Vector3(b[0],b[1],b[2])
+		var t0:=Time.get_ticks_msec(); var i:=0; juego.jug.set_physics_process(false); juego.jug.global_position=Vector3(p.x,Red.alt3(p)+1,p.z)
+		while Time.get_ticks_msec()-t0<40000:
+			i+=1; juego.ciudad.actualizar(p); await espera(.02)
+			if i>4 and juego.ciudad.pend.is_empty() and juego.ciudad.lista(p):
+				var f:=true
+				for k in juego.ciudad.zonas: if juego.ciudad.zonas[k]!=null and juego.ciudad.zonas[k].pide: f=false
+				if f: break
+		var nn:=0
+		for k in juego.ciudad.zonas: if juego.ciudad.zonas[k]!=null: nn+=1
+		pass
+		juego.cam.global_position=p+Vector3(0,Red.alt3(p),0); juego.cam.look_at(o+Vector3(0,Red.alt3(o),0)); await foto(q[0])

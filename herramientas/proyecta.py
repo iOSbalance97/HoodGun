@@ -9,7 +9,9 @@ warnings.filterwarnings('ignore')
 class Malla:
     def __init__(s,d):
         s.d=d;s.t=[];c=f'{d}/cajas.npy';J=json.load(open(f'{d}/indice.json'));s.J=J
-        if os.path.exists(c): s.b=np.load(c)
+        s.alt=os.path.dirname(d.rstrip('/'))+'/casco'
+        if J and len(J[0])>3: s.b=np.array([q[3] for q in J])
+        elif os.path.exists(c): s.b=np.load(c)
         else:
             s.b=np.full((len(J),4),9e9)
             for i,(n,M,_) in enumerate(J):
@@ -18,16 +20,19 @@ class Malla:
             np.save(c,s.b)
         s.ref=None
     def zona(s,x0,z0,x1,z1,m=14):
-        P=[];U=[];K=[];s.img=[];b=s.b
+        s.sc=s.me=s.P=s.U=s.K=None;P=[];U=[];K=[];s.img=[];b=s.b
         for i in np.where((b[:,0]<x1+m)&(b[:,2]>x0-m)&(b[:,1]<z1+m)&(b[:,3]>z0-m))[0]:
-            n,M,_=s.J[i]
-            for V,T,F,im in leer(f'{s.d}/{n}',np.array(M)):
+            n,M=s.J[i][:2];f_=f'{s.d}/{n}';f_=f_ if os.path.exists(f_) else f'{s.alt}/{n}'
+            if not os.path.exists(f_): continue
+            for V,T,F,im in leer(f_,np.array(M)):
                 if not im: continue
-                g=cv2.imdecode(np.frombuffer(im,np.uint8),1)
+                g=cv2.imdecode(np.frombuffer(im,np.uint8),cv2.IMREAD_REDUCED_COLOR_2)
                 if g is None: continue
-                P.append(V[F]);U.append(T[F]);K.append(np.full(len(F),len(s.img)));s.img.append(g)
+                ce=V[F].mean(1);F=F[(ce[:,0]>x0-m)&(ce[:,0]<x1+m)&(ce[:,2]>z0-m)&(ce[:,2]<z1+m)]
+                if not len(F): continue
+                P.append((V[F]-[(x0+x1)/2,680.,(z0+z1)/2]).astype('f4'));U.append(T[F].astype('f4'));K.append(np.full(len(F),len(s.img),np.int32));s.img.append(g)
         P=np.concatenate(P);s.U=np.concatenate(U).astype('f4');s.K=np.concatenate(K);s.o=np.array([(x0+x1)/2,680.,(z0+z1)/2])
-        s.P=(P-s.o).astype('f4');s.sc=rs.EmbreeScene();s.me=TriangleMesh(s.sc,s.P);print('  triángulos',len(P))
+        s.P=P;s.sc=rs.EmbreeScene();s.me=TriangleMesh(s.sc,s.P);print('  triángulos',len(P))
     def rayos(s,o,d):
         r=s.sc.run((o-s.o).astype('f4'),d.astype('f4'),output=1);p=r['primID'];ok=p>=0;t=np.where(ok,r['tfar'],np.inf);return p,t,r['u'],r['v'],ok
     def color(s,p,u,v,ok):
@@ -52,9 +57,10 @@ def terreno(m,cal,x0,z0,x1,z1):
         return map_coordinates(G,[(np.atleast_1d(z)-gz[0])/4,(np.atleast_1d(x)-gx[0])/4],order=1,mode='nearest')
     return g
 def cenital(m,g,x0,z0,T,n=2048):
-    r=(np.arange(n)+.5)*T/n;X,Z=np.meshgrid(x0+r,z0+r);X=X.ravel();Z=Z.ravel();o=np.c_[X,np.full(len(X),900.),Z];p,t,u,v,ok=m.rayos(o,np.tile([0.,-1,0],(len(X),1)))
-    c=m.color(p,u,v,ok).reshape(n,n,3);h=np.where(ok,900-t,999)-g(X[::1],Z);a=(abs(h)<.42).reshape(n,n).astype(np.uint8)
-    a=cv2.erode(a,np.ones((5,5)));a=cv2.GaussianBlur(a*255,(0,0),2.5);return np.dstack([c,np.maximum(a,8)]),h.reshape(n,n)   # alfa 0 borraría el color al guardar
+    r=(np.arange(n)+.5)*T/n;c=np.zeros((n,n,3),np.uint8);h=np.zeros((n,n),'f4')
+    for a in range(0,n,512):
+        X,Z=np.meshgrid(x0+r,z0+r[a:a+512]);X=X.ravel();Z=Z.ravel();p,t,u,v,ok=m.rayos(np.c_[X,np.full(len(X),900.),Z],np.tile([0.,-1,0],(len(X),1)));c[a:a+512]=m.color(p,u,v,ok).reshape(-1,n,3);h[a:a+512]=(np.where(ok,900-t,999)-g(X,Z)).reshape(-1,n)
+    a=(abs(h)<.42).astype(np.uint8);a=cv2.erode(a,np.ones((5,5)));a=cv2.GaussianBlur(a*255,(0,0),2.5);return np.dstack([c,np.maximum(a,8)]),h   # alfa 0 borraría el color al guardar
 def fachadas(m,g,muros,ppm=9.,W=2048):
     """muros: [a,q,(nx,ny),H0,H1] en coordenadas (E,N); H sobre el suelo. Devuelve atlas y rectángulos."""
     R=[]
@@ -91,14 +97,15 @@ def arboles(c,h,x0,z0,T):
 
 def parches(m,g,muros,bases=None,ppm=14.,d0=1.7):
     """color, relieve (+ hacia la calle) y validez de cada muro, sin empaquetar"""
+    if not muros: return []
     O=[];D=[];I=[]
     for k,(a,q,n,lo,hi) in enumerate(muros):
         w=max(3,min(3000,int(math.dist(a,q)*ppm)));h=max(3,int((hi-lo)*ppm));S,Tt=np.meshgrid((np.arange(w)+.5)/w,hi-(np.arange(h)+.5)/h*(hi-lo));S=S.ravel();Tt=Tt.ravel()
         b=bases[k] if bases else g(np.array([(a[0]+q[0])/2]),np.array([-(a[1]+q[1])/2]))[0]
         O.append(np.c_[a[0]+(q[0]-a[0])*S+n[0]*d0,b+Tt,-(a[1]+(q[1]-a[1])*S+n[1]*d0)].astype('f4'));D.append(np.tile(np.array([-n[0],0,n[1]],'f4'),(len(S),1)));I.append((w,h))
     O=np.concatenate(O);D=np.concatenate(D);C=[];Tm=[];K=[]
-    for z in range(0,len(O),4000000):
-        p,t,u,v,ok=m.rayos(O[z:z+4000000].astype(float),D[z:z+4000000]);ok&=t<d0+1.6;C.append(m.color(p,u,v,ok));Tm.append(np.where(ok,d0-t,np.nan));K.append(ok)
+    for z in range(0,len(O),1500000):
+        p,t,u,v,ok=m.rayos(O[z:z+1500000].astype(float),D[z:z+1500000]);ok&=t<d0+1.6;C.append(m.color(p,u,v,ok));Tm.append(np.where(ok,d0-t,np.nan));K.append(ok)
     C=np.concatenate(C);Tm=np.concatenate(Tm);K=np.concatenate(K);o=0;R=[]
     for w,h in I: n=w*h;R.append((C[o:o+n].reshape(h,w,3),Tm[o:o+n].reshape(h,w).astype('f4'),K[o:o+n].reshape(h,w)));o+=n
     return R

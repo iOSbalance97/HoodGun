@@ -9,7 +9,7 @@ var suelos:=[]
 var postes:={}      # rejilla de 20 m con obstáculos finos: [Vector2, radio]
 var ruido: Texture2D
 var primera:=false
-const VER:={farola=260.0,semaforo=170.0,banco=70.0,papelera=60.0,contenedor=90.0,fuente=60.0,aparcabicis=60.0,parada=160.0,metro=200.0,toldo=190.0,aire=90.0,arbol=330.0,pino=330.0,cipres=300.0,coche=170.0}
+const VER:={farola=260.0,semaforo=170.0,banco=70.0,papelera=60.0,contenedor=90.0,fuente=60.0,aparcabicis=60.0,parada=160.0,metro=200.0,toldo=190.0,aire=90.0,arbol=330.0,pino=330.0,cipres=300.0,coche=170.0,ciruelo=330.0,fernandina=200.0,bolardo=60.0,vallita=80.0,alcorque=60.0,templete=300.0,prensa=200.0,quiosco=170.0,mesa=80.0,sombrilla=130.0,jardinera=90.0,bici=70.0,mupi=130.0,cubo=90.0,prohibido=90.0,noaparcar=90.0,ascensor=170.0,carpa=200.0,farolillo=70.0,taxi=170.0,seto_bola=80.0}
 const COCHES:=["compacto","berlina","todocamino","furgoneta","familiar"]
 const PINT:=[Color(.8,.8,.8),Color(.03,.03,.035),Color(.35,.36,.38),Color(.55,.56,.58),Color(.42,.02,.02),Color(.02,.07,.26),Color(.75,.72,.66),Color(.05,.14,.1)]
 static func malla(n: String, sub:="") -> Mesh:
@@ -36,10 +36,16 @@ func preparar() -> void:
 	for n in["suelo","muro"]: mat[n]=sm(n,{tc=load("res://texturas/%s_color.jpg"%n),tn=load("res://texturas/%s_normal.jpg"%n),ta=load("res://texturas/%s_arm.jpg"%n),ruido=ruido})
 	mat.techo=mat.suelo.duplicate(); mat.techo.set_shader_parameter("tejado",true); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.pieza=sm("pieza",{ruido=ruido}); mat.detalle=mat.pieza; mat.balcon=mat.pieza; mat.bionda=mat.pieza; mat.puente=mat.suelo.duplicate(); mat.puente.set_shader_parameter("tejado",true); mat.jamba=mat.muro; mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
 	mat.obj=sm("objeto"); mat.toldo=sm("objeto",{modo=1}); mat.contenedor=sm("objeto",{modo=2}); mat.semaforo=sm("objeto",{modo=3}); mat.cocheM=sm("coche",{multi=true})
+	mat.pavi=sm("pavi",{ruido=ruido}); mat.taxi=mat.cocheM; mat.cubo=mat.contenedor; mat.sombrilla=sm("objeto",{modo=5}); mat.seto_bola=sm("objeto",{modo=4})
+	mat.hojas_ciruelo=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.85,.15,1.05)})
 	mat.corteza=sm("corteza",{tex=load("res://texturas/corteza_color.jpg")})
 	mat.hojas_arbol=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(1,1,1)}); mat.hojas_pino=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.45,.62,.42)}); mat.hojas_cipres=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.38,.5,.34)})
 	for k in VER:
-		if k in["arbol","pino","cipres"]: mallas[k]=malla(k,"Tronco");mallas[k+"_h"]=malla(k,"Hojas")
+		if k=="ciruelo": mallas[k]=mallas.arbol; mallas[k+"_h"]=mallas.arbol_h
+		elif k=="taxi": mallas[k]=malla("familiar","Completo")
+		elif k=="seto_bola":
+			var bo:=SphereMesh.new(); bo.radius=.62; bo.height=1.0; bo.radial_segments=9; bo.rings=5; mallas[k]=bo
+		elif k in["arbol","pino","cipres"]: mallas[k]=malla(k,"Tronco");mallas[k+"_h"]=malla(k,"Hojas")
 		elif k!="coche": mallas[k]=malla(k)
 	for c in COCHES: mallas[c]=malla(c,"Completo")
 	mat.haz=sm("haz",{fuerza=.075,color=Color(1,.76,.46)}); mat.mancha=sm("mancha")
@@ -177,17 +183,19 @@ func montar(l: Dictionary) -> void:
 			poner(n,l.mm[q],mallas[base],mat.corteza,VER[base]*.5,1)
 			poner(n,multi(l.inst[q],q,-1),mallas[base+"_h"],mat["hojas_"+base],VER[base],3)
 		else:
-			poner(n,l.mm[q],mallas[base],mat.get(base,mat.obj),VER[base],3 if base in["farola","semaforo","parada","metro"] else 1)
+			poner(n,l.mm[q],mallas[base],mat.get(base,mat.obj),VER[base],3 if base in["farola","semaforo","parada","metro","templete","prensa","quiosco","carpa","fernandina"] else 1)
+			if base=="fernandina":
+				var h2:=poner(n,multi(l.inst[q],"mancha",-1),mallas.mancha,mat.mancha,220.0,1); h2.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if base=="farola":
 				var h:=poner(n,multi(l.inst[q],q,-1),mallas.haz,mat.haz,90.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; h.add_to_group("haces")
 				h=poner(n,multi(l.inst[q],"mancha",-1),mallas.mancha,mat.mancha,300.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for q in l.inst:
-		if q in["farola","semaforo","arbol","pino","cipres","contenedor","banco","parada","fuente"]:
+		if q in["farola","semaforo","arbol","pino","cipres","contenedor","banco","parada","fuente","ciruelo","fernandina","templete","prensa","quiosco","ascensor","jardinera","mesa","cubo","mupi","taxi"]:
 			var f: PackedFloat32Array=l.inst[q]
 			for i in range(0,f.size(),6):
 				var c:=Vector2i(floori(f[i]/20),floori(f[i+2]/20))
 				if not postes.has(c): postes[c]=[]; z.postes.append(c)
-				postes[c].append([Vector2(f[i],f[i+2]),{contenedor=.8,banco=.7,parada=.2}.get(q,.16),q])
+				postes[c].append([Vector2(f[i],f[i+2]),{contenedor=.8,banco=.7,parada=.2,templete=4.9,prensa=1.8,quiosco=1.7,ascensor=1.3,jardinera=.65,mesa=.45,cubo=.6,mupi=.5,taxi=1.1}.get(q,.16),q])
 	if l.inst.has("coche"):
 		var f: PackedFloat32Array=l.inst.coche
 		for i in range(0,f.size(),6):
@@ -200,7 +208,7 @@ func montar(l: Dictionary) -> void:
 func poner(n: Node3D, mm: MultiMesh, m: Mesh, ma: Material, ver: float, cap: int) -> MultiMeshInstance3D:
 	mm.mesh=m; var i:=MultiMeshInstance3D.new(); i.multimesh=mm; i.material_override=ma; i.layers=cap
 	i.visibility_range_end=ver+150.0; n.add_child(i); return i
-const COLR:={pharmacy=Color(.02,.42,.13),supermarket=Color(.75,.05,.05),bank=Color(.05,.12,.4),restaurant=Color(.3,.08,.04),bar=Color(.45,.1,.04),cafe=Color(.24,.12,.05),fast_food=Color(.7,.25,.02),bakery=Color(.5,.3,.1),hairdresser=Color(.3,.06,.3),school=Color(.1,.25,.4),bus=Color(.02,.15,.45),metro=Color(.02,.1,.45)}
+const COLR:={pharmacy=Color(.02,.42,.13),supermarket=Color(.75,.05,.05),bank=Color(.05,.12,.4),restaurant=Color(.3,.08,.04),bar=Color(.45,.1,.04),cafe=Color(.24,.12,.05),fast_food=Color(.7,.25,.02),bakery=Color(.5,.3,.1),hairdresser=Color(.3,.06,.3),school=Color(.1,.25,.4),fruta=Color(.05,.3,.08),carne=Color(.5,.04,.05),pescado=Color(.03,.25,.4),ropa=Color(.12,.12,.14),optica=Color(.02,.3,.45),salud=Color(.03,.35,.33),taller=Color(.12,.14,.18),casas=Color(.55,.2,.02),suerte=Color(.02,.3,.25),tabaco=Color(.32,.16,.05),movil=Color(.08,.1,.5),bazar=Color(.55,.03,.12),libre=Color(.45,.3,.02),texto=Color(.2,.08,.05),bus=Color(.02,.15,.45),metro=Color(.02,.1,.45)}
 func rotulo(n: Node3D, r: Array) -> void:
 	var t:=String(r[1]); if t=="": return
 	var k:=Node3D.new(); k.position=Vector3(r[2],r[3],r[4]); k.rotation.y=r[5]; n.add_child(k)

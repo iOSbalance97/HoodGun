@@ -5,7 +5,7 @@ instance uniform vec4 luces=vec4(0.,0.,0.,0.); // faros, freno, tipo(0 normal,1 
 uniform bool multi=false;
 varying vec4 ic; varying vec3 lp;
 void vertex(){ic=multi?INSTANCE_CUSTOM:pintura;lp=VERTEX;}
-void fragment(){int r=int(COLOR.r*12.);vec3 a=ic.rgb;float ru=.28,me=.35,sp=.5;vec3 e=vec3(0);float far=multi?0.:luces.x;float fre=multi?0.:luces.y;float tipo=multi?0.:luces.z;
+void fragment(){int r=int(COLOR.r*12.);vec3 a=ic.rgb;float ru=.28,me=.35,sp=.5;vec3 e=vec3(0);float far=multi?0.:luces.x;float fre=multi?0.:luces.y;float tipo=multi?(ic.a<.5?1.:0.):luces.z;
  if(r==0){CLEARCOAT=1.;CLEARCOAT_ROUGHNESS=.04;
   if(tipo>.5&&tipo<1.5){a=vec3(.86);if(abs(lp.z*.8+lp.y-.35)<.13&&abs(lp.x)>.7)a=vec3(.7,.03,.03);}
   if(tipo>1.5){a=vec3(.05,.09,.25);if(lp.y>.62&&lp.y<.86&&abs(lp.x)>.6)a=fract(lp.z*1.6+step(.74,lp.y)*.5)<.5?vec3(.9,.85,.1):vec3(.1,.2,.6);if(lp.y>1.2)a=vec3(.85);}

@@ -93,7 +93,7 @@ func plaza() -> void:
 	juego.hud.visible=true; juego.jug.visible=true
 	juego.set_process(false); juego.hora=12; juego.moj_q=0; juego.mojado=0; juego.luz(); juego.cam.global_position=Vector3(8,70,110); juego.cam.look_at(Vector3(8,0,0)); await foto("p6")
 func vistas() -> void:       # VIS="nombre:x,alto,z:x,alto,z;..."
-	await espera(.5); juego.set_process(false); juego.hora=11.0; juego.moj_q=0; juego.mojado=0; juego.luz(); juego.hud.visible=false; juego.jug.visible=false
+	await espera(.5); juego.set_process(false); juego.hora=float(OS.get_environment("HORA")) if OS.has_environment("HORA") else 11.0; juego.moj_q=0; juego.mojado=0; juego.luz(); juego.hud.visible=false; juego.jug.visible=false
 	for t in OS.get_environment("VIS").split(";"):
 		var q:=t.split(":"); var a:=q[1].split_floats(","); var b:=q[2].split_floats(","); var p:=Vector3(a[0],a[1],a[2]); var o:=Vector3(b[0],b[1],b[2])
 		var t0:=Time.get_ticks_msec(); var i:=0; juego.jug.set_physics_process(false); juego.jug.global_position=Vector3(p.x,Red.alt3(p)+1,p.z)
@@ -106,7 +106,7 @@ func vistas() -> void:       # VIS="nombre:x,alto,z:x,alto,z;..."
 		var nn:=0
 		for k in juego.ciudad.zonas: if juego.ciudad.zonas[k]!=null: nn+=1
 		pass
-		juego.cam.global_position=p+Vector3(0,Red.alt3(p),0); juego.cam.look_at(o+Vector3(0,Red.alt3(o),0)); await foto(q[0])
+		juego.cam.global_position=p+Vector3(0,Red.alt3(p),0); juego.cam.look_at(o+Vector3(0,Red.alt3(o),0)); juego.luz(); await foto(q[0])
 func puente() -> void:       # conducir por encima de una calzada elevada y ver el tráfico subir
 	var red: Red=juego.red; var mej:=-1; var alto:=0.0
 	for i in red.ar.size():

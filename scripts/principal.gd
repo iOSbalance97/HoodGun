@@ -137,11 +137,11 @@ func luz() -> void:
 	amb.ambient_light_energy=lerpf(5.5,1.0,dia); amb.ambient_light_sky_contribution=1; amb.fog_light_color=Color(.07,.055,.06).lerp(Color(.62,.70,.80) if cal>.5 else Color(.72,.50,.40).lerp(Color(.62,.70,.80),cal*2),dia); amb.fog_density=.0011+.0012*mojado+.0007*noche; amb.tonemap_exposure=lerpf(1.25,.98,dia)
 	var p:=foco(); var l:=[]; var c:=Vector2i(floori(p.x/20),floori(p.z/20))
 	if noche>.05:
-		for x in range(-2,3): for y in range(-2,3): for q in ciudad.postes.get(c+Vector2i(x,y),[]): if q[2]=="farola": l.append([q[0].distance_to(Vector2(p.x,p.z)),q[0]])
+		for x in range(-2,3): for y in range(-2,3): for q in ciudad.postes.get(c+Vector2i(x,y),[]): if q[2]=="farola" or q[2]=="fernandina": l.append([q[0].distance_to(Vector2(p.x,p.z)),q[0],q[2]=="fernandina"])
 		l.sort_custom(func(u,v): return u[0]<v[0])
 	for i in luces.size():
 		luces[i].visible=i<l.size() and i<[3,5,7][calidad]
-		if luces[i].visible: luces[i].position=Vector3(l[i][1].x,6.6+Red.alt(l[i][1].x,l[i][1].y),l[i][1].y); luces[i].light_energy=5.0*noche*smoothstep(46,30,l[i][0])
+		if luces[i].visible: luces[i].position=Vector3(l[i][1].x,(4.3 if l[i][2] else 6.6)+Red.alt(l[i][1].x,l[i][1].y),l[i][1].y); luces[i].light_energy=(3.2 if l[i][2] else 5.0)*noche*smoothstep(46,30,l[i][0])
 func camara(dt: float) -> void:
 	cam_quieta-=dt; var ob: Vector3; var dist: float; var ap: bool=jug.arma and ent.apunta and not coche
 	if coche:

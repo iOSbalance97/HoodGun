@@ -18,5 +18,13 @@ void fragment(){int t=int(d.x);float s=fract(d.x);vec2 tam=vec2(floor(d.y)/100.,
  else if(t==4){float r=step(.5,fract(m.x/.34));c*=mix(1.,s<.45?1.55:1.,r)*mix(.85,1.08,man);ru=.95;sp=.1;BACKLIGHT=c*.5;}
  else if(t==5){float mar=max(borde(m,tam,.07),1.-step(.035,abs(m.x-tam.x*.5)));float bar=1.-step(.09,abs(fract(m.x/.14)-.5));float sup=step(tam.y-.55,m.y);if(mar>.5||(bar>.5&&sup<.5)){c*=1.6;ru=.35;me=.6;}else{c=vec3(.03,.035,.04);ru=.06;sp=.8;e=vec3(1.,.8,.55)*noche*.5;}}
  else if(t==6){float y=fract(m.y/.095);c*=mix(mix(.55,1.05,y),.82,lej)*mix(.8,1.1,man);ru=.45;me=.55;n=normalize(NORMAL+(VIEW_MATRIX*vec4(0.,(y-.5)*1.1*(1.-lej),0.,0.)).xyz);}
- else{float mar=max(borde(m,tam,.06),1.-step(.03,abs(mod(m.x,1.6)-.8)));if(mar>.5){c=vec3(.25);ru=.3;me=.7;}else{c=mix(vec3(.05,.05,.055),vec3(.3,.25,.2),texture(ruido,UV*vec2(.7,.5)+s*7.).r*.5*step(UV.y,.7));ru=.05;sp=.85;e=vec3(1.,.88,.7)*(noche*.9+.02);}}
+ else{   // escaparate: cristal con género dentro, techo encendido y puerta
+  float an=max(1.4,tam.x/max(1.,floor(tam.x/1.5)));float mar=max(borde(m,tam,.06),1.-step(.025,abs(mod(m.x+an*.5,an)-an*.5)));mar=max(mar,step(m.y,.10));
+  if(mar>.5){c=mix(vec3(.09),vec3(.42),step(.5,fract(s*9.1)));ru=.35;me=.5;}
+  else{vec3 V=(INV_VIEW_MATRIX*vec4(VIEW,0.)).xyz;vec3 Tg=vec3(wn.z,0.,-wn.x);float vn=max(dot(V,wn),.25);vec2 q=m-vec2(dot(V,Tg),V.y)/vn*.55;q.y=clamp(q.y,.0,tam.y);
+   vec3 par=mix(vec3(.30,.26,.20),vec3(.24,.28,.31),step(.5,fract(s*17.)));c=par*mix(.35,1.,q.y/tam.y);
+   float fil=.46;float fy=fract(q.y/fil);vec2 id=vec2(floor(q.x/.17),floor(q.y/fil));float r1=fract(sin(dot(id,vec2(12.98,78.2))+s*90.)*43758.5);float r2=fract(r1*17.3);
+   if(q.y<1.75){c*=.45;if(fy<.05)c=vec3(.34,.33,.31);else if(fy<.35+.45*r2&&abs(fract(q.x/.17)-.5)<.42){vec3 g=.5+.5*cos(6.283*(r1*.38+vec3(0.,.33,.67)+s*7.));c=mix(vec3(.34+.3*r2),g,.42)*.42;}}
+   if(q.y>tam.y-.18)c=vec3(.8,.78,.7);
+   float lj=clamp(fwidth(m.x)*5.,0.,1.);c=mix(c,par*.42,lj);c*=.55;ru=.04;sp=.55;e=c*vec3(1.,.93,.8)*(.30+noche*1.5);}}
  ALBEDO=c;ROUGHNESS=ru;METALLIC=me;SPECULAR=sp;EMISSION=e;NORMAL=FRONT_FACING||t!=4?n:-n;}

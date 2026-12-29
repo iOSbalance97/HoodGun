@@ -716,11 +716,14 @@ for g,t in areas:
     if t.get('shop') or t.get('amenity'): c=g.representative_point();rot(t,c.x,c.y)
 print('rótulos',nr)
 # ---------------------------------------------------------------- guardar
+import plaza as PZ,pickle
+PZ.monta(globals(),[pickle.load(open(f'{CAC}/{a}_{b}.pkl','rb'))['m'] for a in(-1,0) for b in(-1,0) if os.path.exists(f'{CAC}/{a}_{b}.pkl')])
+for k_ in list(PZ.Z2): Z[k_]
 import zstandard;ZC=zstandard.ZstdCompressor(level=19,threads=2);FMT=[]; tot=0; nz=0
 for (kx,ky) in list(Z):
     z=Z.pop((kx,ky))
     if kx not in KX or ky not in KY or os.environ.get('SOLOZ') and f'{kx},{ky}' not in os.environ['SOLOZ'].split(): continue
-    RE=une_real((kx,ky),z)
+    RE=PZ.limpia((kx,ky),z,une_real((kx,ky),z))
     for k in set(z.m)|set(RE):
         a_=z.m[k] if k in z.m else None;e_=RE.get(k)
         if e_ is not None: z.m[k]=e_ if a_ is None or not len(a_[0]) else tuple(np.concatenate([np.array(a_[w],np.float32).reshape((-1,)+e_[w].shape[1:]),e_[w]]) for w in range(6))

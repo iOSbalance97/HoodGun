@@ -142,4 +142,4 @@ func dibuja_menu() -> void:
 	for i in l.size():
 		var r:=Rect2(size.x*.5-(400 if i%2==0 else -10),84+(i/2)*minf(76,(size.y-134)/6.0),390,minf(62,(size.y-134)/6.0-10)); if i==l.size()-1 and i%2==0: r.position.x=size.x*.5-195
 		draw_rect(r,Color(1,1,1,.16) if juego.sel==i and mando else Color(1,1,1,.07)); draw_rect(r,Color(1,1,1,.25),false,1.5); txt(r.position+Vector2(0,r.size.y*.5+7),l[i][1],20,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,390); ops.append([r,l[i][0]])
-	txt(Vector2(0,size.y-8),"© OpenStreetMap · © Dirección General del Catastro · Poly Haven · MakeHuman",13,Color(.7,.7,.7),HORIZONTAL_ALIGNMENT_CENTER,size.x)
+	txt(Vector2(0,size.y-8),"© OpenStreetMap · Catastro · Ayuntamiento de Madrid (malla 3D, censo de locales y terrazas) · Poly Haven · MakeHuman",13,Color(.7,.7,.7),HORIZONTAL_ALIGNMENT_CENTER,size.x)

@@ -257,10 +257,10 @@ func mecanicas() -> void:
 	var hechos:=0
 	for x in P:
 		if hechos>=14: break
-		if Vector2(J.foco().x,J.foco().z).distance_to(x[0])>150 or not J.ciudad.ROMPE.has(x[2]): continue
+		if Vector2(J.foco().x,J.foco().z).distance_to(x[0])>150 or not J.ciudad.ROMPE.has(x[2]) or not J.ciudad.postes.get(Vector2i((x[0]/20.0).floor()),[]).has(x): continue
 		hechos+=1; var an:=randf()*TAU; c.global_position=Vector3(x[0].x+sin(an)*6,0,x[0].y+cos(an)*6); c.global_position.y=Red.alt3(c.global_position); c.suelo_n=c.global_position.y; c.rotation.y=an; c.vel=15; c.vida=100; var n0:=0; for k in J.ciudad.postes: n0+=J.ciudad.postes[k].size()
 		J.guion={gas=1.0}; await espera(.6); var n1:=0; for k in J.ciudad.postes: n1+=J.ciudad.postes[k].size()
-		if n1<n0: rot+=1
+		if not J.ciudad.postes.get(Vector2i((x[0]/20.0).floor()),[]).has(x): rot+=1
 		else: par+=1; print("BIEN no rompe ",x[2]," ",J.ciudad.ROMPE[x[2]]," vel ",c.vel," dist ",Vector2(c.global_position.x,c.global_position.z).distance_to(x[0])," quemado ",c.quemado)
 	J.guion={}; ok("romper mobiliario",rot>=hechos*.6,"%d de %d"%[rot,hechos]); J.sin_buscar(); await foto("choque"); await espera(1)
 	J.subir_bajar(true); await espera(.3)

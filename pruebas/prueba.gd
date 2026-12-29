@@ -16,6 +16,7 @@ func _ready() -> void:
 	elif modo=="tactil": await tactil(); await tactil_coche(); await tactil_mapa()
 	elif modo=="plaza": await plaza()
 	elif modo=="vistas": await vistas()
+	elif modo=="pantalla": await pantalla()
 	elif modo=="puente": await puente()
 	elif modo=="menu": juego.hud.menu=true; juego.pausa(true); juego.hud.queue_redraw(); await foto("menu"); juego.opcion("estre"); await espera(.3); juego.hud.queue_redraw(); await foto("menu2")
 	elif modo=="apunta": await apunta()
@@ -42,7 +43,7 @@ func juega() -> void:
 	var a: Array=juego.ciudad.aparcado(juego.foco(),200); if a.size(): juego.jug.global_position=a[3].origin+Vector3(0,.5,0)+a[3].basis.x*1.7
 	await espera(.4); juego.subir_bajar(); print("EN COCHE ",juego.en_coche()); await espera(.3); await foto("j2")
 	if juego.en_coche():
-		var e: Array=juego.red.cerca(Vector2(juego.foco().x,juego.foco().z),2); var q: Array=juego.red.en(e[0],1,e[1],0); juego.coche.global_position=Vector3(q[0].x,0,q[0].y); juego.coche.rotation.y=atan2(-q[1].x,-q[1].y)
+		var e: Array=juego.red.cerca(Vector2(juego.foco().x,juego.foco().z),2); var q: Array=juego.red.en(e[0],1,e[1],0); juego.coche.global_position=Vector3(q[0].x,Red.alt(q[0].x,q[0].y)+.3,q[0].y); juego.coche.rotation.y=atan2(-q[1].x,-q[1].y)
 		j=juego.foco(); juego.guion={gas=1.0}; await espera(3); print("KMH ",juego.coche.vel*3.6," recorrido ",j.distance_to(juego.foco())," vida ",juego.coche.vida); await foto("j3"); juego.guion={gas=.6,dir=.7}; await espera(3); print("giro vel ",juego.coche.vel," vida ",juego.coche.vida); juego.guion={freno=1.0}; await espera(3); juego.guion={}
 		juego.subir_bajar(true)
 	await espera(.5); juego.delito(4); juego.jug.arma=true; juego.guion={apunta=true}; juego.hora=21.5
@@ -135,3 +136,8 @@ func puente() -> void:       # conducir por encima de una calzada elevada y ver 
 		if red.ar[a.a].size()>12: n+=1; var yy:=red.cota(a.a,a.s,a.d,Vector2(a.c.global_position.x,a.c.global_position.z)); if absf(a.c.global_position.y-yy)<.6: arr+=1
 	print("trafico en calzadas elevadas ",n," bien apoyado ",arr)
 	juego.poli_on=true; juego.delito(4); var e1: float=juego.estrellas; juego.opcion("poli"); var e2: float=juego.estrellas; juego.delito(6); print("policia: con ",e1," al quitarla ",e2," tras delinquir ",juego.estrellas); juego.opcion("poli")
+
+func pantalla() -> void:       # marcador, coche, GPS, mapa, menú y carga
+	juego.hora=14.5; await espera(1); juego.jug.arma=true; juego.dinero=42850; juego.poli_on=true; juego.estrellas=0; await espera(2); await foto("h0")
+	var c=juego.trafico.nuevo(OS.get_environment("CO") if OS.has_environment("CO") else "berlina",Color(.85,.28,.03),0); var a: int=juego.red.cerca(Vector2(juego.foco().x,juego.foco().z),1)[0]; var v: PackedVector2Array=juego.red.pts[a]; var d:=(v[1]-v[0]).normalized(); c.global_position=Vector3(v[0].x,.2+Red.alt(v[0].x,v[0].y),v[0].y); c.rotation.y=atan2(-d.x,-d.y); juego.trafico.sueltos.append(c); juego.jug.global_position=c.global_position+Vector3(1.5,.5,0); await espera(.5); juego.coche=null; juego.jug.visible=false; juego.coche=c; juego.jug.coche=c; c.ocupar(juego.jug); juego.cam_y=c.rotation.y+.5; juego.estrellas=3; juego.calor=4; juego.destino(Vector2(594,53),"Comisaría de Vallecas"); juego.estrellas=3; juego.guion={gas=1.0,dir=.5,mano=true}; await espera(2.2); await foto("h1"); juego.guion={}
+	juego.estrellas=0; juego.hud.gps=true; await espera(.3); await foto("h2"); juego.hud.gps=false; juego.hud.mapa=true; juego.hud.mc=Vector2(200,200); juego.hud.mz=.5; await espera(.3); await foto("h3"); juego.hud.mapa=false; juego.hud.menu=true; juego.pausa(true); await foto("h4"); juego.hud.menu=false; juego.pausa(false); juego.listo=false; juego.carga=.6; juego.hud.queue_redraw(); await foto("h5"); juego.listo=true

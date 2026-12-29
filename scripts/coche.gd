@@ -1,15 +1,25 @@
 class_name Coche extends CharacterBody3D
 ## Coche conducible. También lo usa el tráfico, que lo mueve por carriles.
-const DAT:={compacto=[4.05,1.76,.33,.86,.8,44.0,8.5],berlina=[4.65,1.82,.33,.86,.8,52.0,10.0],todocamino=[4.45,1.86,.36,.88,.8,46.0,9.0],furgoneta=[4.95,1.92,.34,.86,.8,38.0,7.0],familiar=[4.62,1.81,.33,.86,.8,48.0,9.2]}
+const DAT:={compacto=[4.18,1.78,.325,.84,.76,44.0,8.5],berlina=[4.72,1.84,.335,.90,.96,52.0,10.0],todocamino=[4.48,1.88,.37,.88,.92,48.0,9.4],furgoneta=[4.98,1.94,.335,.88,1.0,38.0,7.0],familiar=[4.68,1.82,.33,.89,.98,48.0,9.2],deportivo=[4.46,1.88,.335,.90,1.02,66.0,14.5]}
 var tipo:="compacto"; var clase:=0  # 0 normal 1 taxi 2 policía
 var ruedas:=[]; var cuerpo: Node3D; var caja: MeshInstance3D; var vel:=0.0; var lat:=0.0; var giro:=0.0; var vida:=100.0; var conductor=null
 var gas:=0.0; var freno:=0.0; var dir:=0.0; var mano:=false; var rueda_a:=0.0; var faros:=[]; var luz_t:=0.0
 var motor: AudioStreamPlayer3D; var chirrido: AudioStreamPlayer3D; var sir: AudioStreamPlayer3D; var humo: CPUParticles3D; var puente: Array=[]
 var ciudad: Ciudad; var juego; var color: Color; var larg:=4.0; var anc:=1.8; var incl:=Vector2.ZERO; var suelo_n:=0.0; var quemado:=false; var fantasma:=false
-static var mat: ShaderMaterial; static var cache:={}
+static var mats:={}; static var cache:={}
+## Material de carrocería: atlas del modelo o rotulación de taxi/policía
+static func material(t: String, k: int, multi: bool) -> ShaderMaterial:
+	var n:=t if k==0 else ("taxi" if k==1 else "policia"); var c:=n+str(multi)
+	if not mats.has(c):
+		var m:=ShaderMaterial.new(); m.shader=load("res://shaders/coche.gdshader"); m.set_shader_parameter("ac",load("res://texturas/%s_c.png"%n)); m.set_shader_parameter("am",load("res://texturas/%s_m.png"%n)); m.set_shader_parameter("multi",multi)
+		if k>0: m.set_shader_parameter("librea",1.0); m.set_shader_parameter("espejo",Vector4(.320,.140,.402,.168) if k==1 else Vector4(.4590,.186,.6440,.2265)); m.set_shader_parameter("espejo2",Vector4(.556,.140,.638,.160) if k==1 else Vector4())
+		mats[c]=m
+	return mats[c]
 func crear(t: String, c: Color, k: int, ci: Ciudad, j) -> Coche:
 	tipo=t; clase=k; ciudad=ci; juego=j; color=c; var d: Array=DAT[t]; larg=d[0]; anc=d[1]
-	if mat==null: mat=ShaderMaterial.new(); mat.shader=load("res://shaders/coche.gdshader")
+	if k==1: t="familiar"; tipo=t; d=DAT[t]; larg=d[0]; anc=d[1]
+	if k==2: t="todocamino"; tipo=t; d=DAT[t]; larg=d[0]; anc=d[1]
+	var mat:=material(t,k,false)
 	if not cache.has(t): cache[t]=[Ciudad.malla(t,"Carroceria"),Ciudad.malla(t,"Rueda")]
 	collision_layer=4; collision_mask=1|4; motion_mode=MOTION_MODE_FLOATING
 	var s:=CollisionShape3D.new(); var b:=BoxShape3D.new(); b.size=Vector3(anc-.06,.85,larg-.1); s.shape=b; s.position.y=.82; add_child(s)
@@ -23,7 +33,7 @@ func crear(t: String, c: Color, k: int, ci: Ciudad, j) -> Coche:
 		for i in 2:
 			var m:=MeshInstance3D.new(); var bm:=BoxMesh.new(); bm.size=Vector3(.5,.1,.24); m.mesh=bm; var sm:=StandardMaterial3D.new(); sm.albedo_color=Color(.02,.05,.3); sm.emission_enabled=true; sm.emission=Color(.05,.2,1); sm.emission_energy_multiplier=0; m.material_override=sm; m.position=Vector3(-.28+i*.56,alto()+.05,.1); m.layers=3; cuerpo.add_child(m); puente.append(sm)
 	return self
-func alto() -> float: return {compacto=1.47,berlina=1.45,todocamino=1.66,furgoneta=1.93,familiar=1.49}[tipo]
+func alto() -> float: return {compacto=1.46,berlina=1.45,todocamino=1.67,furgoneta=1.94,familiar=1.48,deportivo=1.29}[tipo]
 func techo(s: Vector3, c: Color, e: float) -> void:
 	var m:=MeshInstance3D.new(); var b:=BoxMesh.new(); b.size=s; m.mesh=b; var sm:=StandardMaterial3D.new(); sm.albedo_color=c*.3; sm.emission_enabled=true; sm.emission=c; sm.emission_energy_multiplier=e; m.material_override=sm; m.position=Vector3(0,alto()+.06,.1); cuerpo.add_child(m)
 func luces(f: float, fr: float) -> void: caja.set_instance_shader_parameter("luces",Vector4(f,fr,clase,1.0-vida/100.0))
@@ -51,7 +61,7 @@ func parpadeo() -> void:
 func dano(n: float) -> void:
 	vida=maxf(0,vida-n); luces(1.0 if juego.noche>.4 and conductor else 0.0,0)
 	if vida<35 and humo==null:
-		humo=CPUParticles3D.new(); var q:=QuadMesh.new(); q.size=Vector2(.9,.9); var m:=StandardMaterial3D.new(); m.albedo_texture=Sonido.suave(); m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo=true; m.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES; q.material=m; humo.mesh=q
+		humo=CPUParticles3D.new(); var q:=QuadMesh.new(); q.size=Vector2(.9,.9); var m:=ShaderMaterial.new(); m.shader=load("res://shaders/humo.gdshader"); q.material=m; humo.mesh=q
 		humo.amount=22; humo.lifetime=1.6; humo.direction=Vector3.UP; humo.spread=18; humo.initial_velocity_min=1; humo.initial_velocity_max=2.4; humo.gravity=Vector3(0,.8,0); humo.color=Color(.12,.12,.12,.45); humo.position=Vector3(0,1,-larg/2+.6); add_child(humo)
 	if vida<=0 and not quemado: quemado=true; caja.set_instance_shader_parameter("pintura",Color(.02,.02,.02)); juego.explota(self)
 ## Inclina el coche y apoya cada rueda en el terreno (tráfico: sin rayos)
@@ -102,7 +112,8 @@ func conducir(dt: float) -> void:
 	rodar(dt,vel,-giro*.5)
 	if motor:
 		var mr:=fmod(absf(vel),13.0)/13.0; motor.pitch_scale=lerpf(motor.pitch_scale,.7+mr*1.15+gas*.25,minf(1,dt*9)); motor.volume_db=-9+gas*5
-		var ch:=absf(lat)>2.6 or (freno>.7 and vel>9); chirrido.volume_db=lerpf(chirrido.volume_db,-10.0 if ch else -70.0,minf(1,dt*12))
+		var ch:=absf(lat)>2.6 or (freno>.7 and vel>9); if ch and not quemado: juego.derrape(self,dt)
+		chirrido.volume_db=lerpf(chirrido.volume_db,-10.0 if ch else -70.0,minf(1,dt*12))
 	var no: float=1.0 if juego.noche>.35 else 0.0; luces(no,1.0 if freno>.05 and vel>.3 or mano else 0.0)
 	for l in faros: l.light_energy=no*4.5
 func rodar(dt: float, v: float, g: float) -> void:

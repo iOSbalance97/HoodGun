@@ -10,9 +10,9 @@ var postes:={}      # rejilla de 20 m con obstáculos finos: [Vector2, radio]
 var ruido: Texture2D
 var primera:=false
 const ARB:=["arbol","pino","cipres","platano","arbolito","carrasco","cedro","chopo"]
-const VER:={platano=360.0,arbolito=240.0,carrasco=330.0,cedro=330.0,chopo=340.0,farola=260.0,semaforo=170.0,banco=70.0,papelera=60.0,contenedor=90.0,fuente=60.0,aparcabicis=60.0,parada=160.0,metro=200.0,toldo=190.0,aire=90.0,arbol=330.0,pino=330.0,cipres=300.0,coche=170.0,ciruelo=330.0,fernandina=200.0,bolardo=60.0,vallita=80.0,alcorque=60.0,templete=300.0,prensa=200.0,quiosco=170.0,mesa=80.0,sombrilla=130.0,jardinera=90.0,bici=70.0,mupi=130.0,cubo=90.0,prohibido=90.0,noaparcar=90.0,ascensor=170.0,carpa=200.0,farolillo=70.0,taxi=170.0,seto_bola=80.0}
-const COCHES:=["compacto","berlina","todocamino","furgoneta","familiar"]
-const PINT:=[Color(.8,.8,.8),Color(.03,.03,.035),Color(.35,.36,.38),Color(.55,.56,.58),Color(.42,.02,.02),Color(.02,.07,.26),Color(.75,.72,.66),Color(.05,.14,.1)]
+const VER:={platano=360.0,arbolito=240.0,carrasco=330.0,cedro=330.0,chopo=340.0,farola=260.0,semaforo=170.0,banco=70.0,papelera=60.0,contenedor=90.0,fuente=60.0,aparcabicis=60.0,parada=160.0,metro=200.0,toldo=190.0,aire=90.0,arbol=330.0,pino=330.0,cipres=300.0,coche=170.0,ciruelo=330.0,fernandina=200.0,bolardo=60.0,vallita=80.0,alcorque=60.0,templete=300.0,prensa=200.0,quiosco=170.0,mesa=80.0,sombrilla=130.0,jardinera=90.0,bici=70.0,mupi=130.0,cubo=90.0,prohibido=90.0,noaparcar=90.0,ascensor=170.0,carpa=200.0,farolillo=70.0,taxi=170.0,seto_bola=80.0,ac=150.0,antena=170.0,chimenea=200.0,deposito=330.0,placas=170.0,vallap=420.0,cajero=70.0,hidrante=70.0,totem=420.0,puenteluz=160.0,banderas=330.0,gasolinera=420.0,patrulla=170.0}
+const COCHES:=["compacto","berlina","todocamino","furgoneta","familiar","deportivo"]
+const PINT:=[Color(.8,.8,.8),Color(.03,.03,.035),Color(.35,.36,.38),Color(.55,.56,.58),Color(.42,.02,.02),Color(.02,.07,.26),Color(.75,.72,.66),Color(.05,.14,.1),Color(.85,.22,.02),Color(.80,.50,.02),Color(.03,.24,.36),Color(.22,.03,.06),Color(.62,.66,.70)]
 static func malla(n: String, sub:="") -> Mesh:
 	var e:=(load("res://modelos/%s.glb"%n) as PackedScene).instantiate(); var r: Mesh=null
 	for m in e.find_children("*","MeshInstance3D",true,false):
@@ -36,8 +36,8 @@ func preparar() -> void:
 	ruido=load("res://texturas/ruido.png")
 	for n in["suelo","muro"]: mat[n]=sm(n,{tc=load("res://texturas/%s_color.jpg"%n),tn=load("res://texturas/%s_normal.jpg"%n),ta=load("res://texturas/%s_arm.jpg"%n),ruido=ruido})
 	mat.techo=mat.suelo.duplicate(); mat.techo.set_shader_parameter("tejado",true); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.pieza=sm("pieza",{ruido=ruido}); mat.detalle=mat.pieza; mat.balcon=mat.pieza; mat.bionda=mat.pieza; mat.puente=mat.suelo.duplicate(); mat.puente.set_shader_parameter("tejado",true); mat.jamba=mat.muro; mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
-	mat.obj=sm("objeto"); mat.toldo=sm("objeto",{modo=1}); mat.contenedor=sm("objeto",{modo=2}); mat.semaforo=sm("objeto",{modo=3}); mat.cocheM=sm("coche",{multi=true})
-	mat.pavi=sm("pavi",{ruido=ruido}); mat.taxi=mat.cocheM; mat.cubo=mat.contenedor; mat.sombrilla=sm("objeto",{modo=5}); mat.seto_bola=sm("objeto",{modo=4})
+	mat.obj=sm("objeto"); mat.toldo=sm("objeto",{modo=1}); mat.contenedor=sm("objeto",{modo=2}); mat.semaforo=sm("objeto",{modo=3});
+	mat.pavi=sm("pavi",{ruido=ruido}); mat.taxi=Coche.material("familiar",1,true); mat.patrulla=Coche.material("todocamino",2,true); mat.cubo=mat.contenedor; mat.vallap=sm("objeto",{modo=6}); mat.totem=mat.vallap; mat.gasolinera=mat.vallap; mat.sombrilla=sm("objeto",{modo=5}); mat.seto_bola=sm("objeto",{modo=4})
 	mat.hojas_ciruelo=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.85,.15,1.05)})
 	mat.corteza=sm("corteza",{tex=load("res://texturas/corteza_color.jpg")})
 	mat.hojas_arbol=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(1,1,1)}); mat.hojas_pino=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.45,.62,.42)}); mat.hojas_cipres=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.38,.5,.34)})
@@ -45,6 +45,7 @@ func preparar() -> void:
 	for k in VER:
 		if k=="ciruelo": mallas[k]=mallas.arbolito; mallas[k+"_h"]=mallas.arbolito_h; mallas[k+"_l"]=mallas.arbolito_l
 		elif k=="taxi": mallas[k]=malla("familiar","Completo")
+		elif k=="patrulla": mallas[k]=malla("todocamino","Completo")
 		elif k=="seto_bola":
 			var bo:=SphereMesh.new(); bo.radius=.62; bo.height=1.0; bo.radial_segments=9; bo.rings=5; mallas[k]=bo
 		elif k in ARB: mallas[k]=malla(k,"Tronco");mallas[k+"_h"]=malla(k,"Hojas");mallas[k+"_l"]=malla(k,"Lejos")
@@ -156,13 +157,15 @@ func multi(f: PackedFloat32Array, q: String, tipo: int) -> MultiMesh:
 		var bs:=Basis(Vector3.UP,giro); bs=bs.scaled_local(Vector3(e,1,1) if q=="toldo" else Vector3(e,e,e))
 		if tipo>=0 or q=="mancha": bs=Basis(Quaternion(Vector3.UP,Red.normal(f[i],f[i+2],2.5 if tipo>=0 else 7.0)))*bs
 		m.set_instance_transform(j,Transform3D(bs,Vector3(f[i],f[i+1],f[i+2])))
-		m.set_instance_custom_data(j,PINT[int(f[i+5]*7.99)] if tipo>=0 else Color(f[i+5],0,0,0)); j+=1
+		m.set_instance_custom_data(j,PINT[int(f[i+5]*(PINT.size()-.01))] if tipo>=0 else Color(f[i+5],0,0,0)); j+=1
 	return m
 func montar(l: Dictionary) -> void:
 	var fo:=ConcavePolygonShape3D.new(); fo.backface_collision=true; fo.set_faces(l.caras); l.forma=fo; l.mm={}
 	for q in l.inst:
 		if q=="coche":
-			for i in 5: l.mm["coche%d"%i]=multi(l.inst[q],q,i)
+			var fc: PackedFloat32Array=l.inst[q]; for i in range(0,fc.size(),6): if int(fc[i+5]*997.0)%16==0: fc[i+4]=5.0
+			l.inst[q]=fc
+			for i in 6: l.mm["coche%d"%i]=multi(l.inst[q],q,i)
 		else: l.mm[q]=multi(l.inst[q],q,-1)
 	var ml:={}
 	if l.fotos.has("f"): ml.foto=mat.muro.duplicate(); ml.foto.set_shader_parameter("foto",ImageTexture.create_from_image(l.fotos.f)); ml.foto.set_shader_parameter("con_foto",1.0)
@@ -180,7 +183,7 @@ func montar(l: Dictionary) -> void:
 		if l.mm[q]==null: continue
 		var base:=q as String
 		if base.begins_with("coche"):
-			poner(n,l.mm[q],mallas[COCHES[int(base.substr(5))]],mat.cocheM,VER.coche,3); z.mm[q]=l.mm[q]
+			poner(n,l.mm[q],mallas[COCHES[int(base.substr(5))]],Coche.material(COCHES[int(base.substr(5))],0,true),VER.coche,3); z.mm[q]=l.mm[q]
 		elif mallas.has(base+"_h"):
 			poner(n,l.mm[q],mallas[base],mat.corteza,VER[base]*.5,1)
 			var hj:=multi(l.inst[q],q,-1); var pc:=poner(n,hj,mallas[base+"_h"],mat["hojas_"+base],210.0,3); pc.visibility_range_end_margin=0
@@ -193,12 +196,12 @@ func montar(l: Dictionary) -> void:
 				var h:=poner(n,multi(l.inst[q],q,-1),mallas.haz,mat.haz,90.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; h.add_to_group("haces")
 				h=poner(n,multi(l.inst[q],"mancha",-1),mallas.mancha,mat.mancha,300.0,1); h.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for q in l.inst:
-		if q in["farola","semaforo","arbol","pino","cipres","platano","arbolito","carrasco","cedro","chopo","contenedor","banco","parada","fuente","ciruelo","fernandina","templete","prensa","quiosco","ascensor","jardinera","mesa","cubo","mupi","taxi"]:
+		if q in["farola","semaforo","arbol","pino","cipres","platano","arbolito","carrasco","cedro","chopo","contenedor","banco","parada","fuente","ciruelo","fernandina","templete","prensa","quiosco","ascensor","jardinera","mesa","cubo","mupi","taxi","cajero","hidrante","patrulla","banderas"]:
 			var f: PackedFloat32Array=l.inst[q]
 			for i in range(0,f.size(),6):
 				var c:=Vector2i(floori(f[i]/20),floori(f[i+2]/20))
 				if not postes.has(c): postes[c]=[]; z.postes.append(c)
-				postes[c].append([Vector2(f[i],f[i+2]),{contenedor=.8,banco=.7,parada=.2,templete=4.9,prensa=1.8,quiosco=1.7,ascensor=1.3,jardinera=.65,mesa=.45,cubo=.6,mupi=.5,taxi=1.1}.get(q,.16),q])
+				postes[c].append([Vector2(f[i],f[i+2]),{contenedor=.8,banco=.7,parada=.2,templete=4.9,prensa=1.8,quiosco=1.7,ascensor=1.3,jardinera=.65,mesa=.45,cubo=.6,mupi=.5,taxi=1.1,patrulla=1.1,cajero=.5}.get(q,.16),q])
 	if l.inst.has("coche"):
 		var f: PackedFloat32Array=l.inst.coche
 		for i in range(0,f.size(),6):
@@ -212,16 +215,25 @@ func poner(n: Node3D, mm: MultiMesh, m: Mesh, ma: Material, ver: float, cap: int
 	mm.mesh=m; var i:=MultiMeshInstance3D.new(); i.multimesh=mm; i.material_override=ma; i.layers=cap
 	i.visibility_range_end=ver+150.0; n.add_child(i); return i
 const COLR:={pharmacy=Color(.02,.42,.13),supermarket=Color(.75,.05,.05),bank=Color(.05,.12,.4),restaurant=Color(.3,.08,.04),bar=Color(.45,.1,.04),cafe=Color(.24,.12,.05),fast_food=Color(.7,.25,.02),bakery=Color(.5,.3,.1),hairdresser=Color(.3,.06,.3),school=Color(.1,.25,.4),fruta=Color(.05,.3,.08),carne=Color(.5,.04,.05),pescado=Color(.03,.25,.4),ropa=Color(.12,.12,.14),optica=Color(.02,.3,.45),salud=Color(.03,.35,.33),taller=Color(.12,.14,.18),casas=Color(.55,.2,.02),suerte=Color(.02,.3,.25),tabaco=Color(.32,.16,.05),movil=Color(.08,.1,.5),bazar=Color(.55,.03,.12),libre=Color(.45,.3,.02),texto=Color(.2,.08,.05),bus=Color(.02,.15,.45),metro=Color(.02,.1,.45)}
+static var _fn: FontVariation
+static func _negra() -> Font:
+	if _fn==null: _fn=FontVariation.new(); _fn.base_font=ThemeDB.fallback_font; _fn.variation_embolden=1.0; _fn.variation_transform=Transform2D(Vector2(.88,0),Vector2(0,1),Vector2.ZERO)
+	return _fn
+const NEON:={"bar":Color(1,.35,.25),"fast_food":Color(1,.75,.15),"suerte":Color(.3,1,.5),"cafe":Color(1,.6,.3),"hairdresser":Color(1,.35,.8),"movil":Color(.3,.75,1),"restaurant":Color(1,.45,.2)}
 func rotulo(n: Node3D, r: Array) -> void:
 	var t:=String(r[1]); if t=="": return
 	var k:=Node3D.new(); k.position=Vector3(r[2],r[3],r[4]); k.rotation.y=r[5]; n.add_child(k)
 	if r[0]=="portico": portico(k,t); return
 	if r[0]=="vel": velocidad(k,t); return
+	if r[0]=="gran":           # letrero grande de un sitio: alto|color|texto
+		var p:=t.split("|"); var h:=float(p[0]); var g:=Label3D.new(); g.text=p[2]; g.font=_negra(); g.font_size=110; g.pixel_size=h/80.0; g.outline_size=10; g.outline_modulate=Color(.02,.02,.03,.9); g.modulate=Color.html(p[1]); g.layers=3; g.visibility_range_end=clampf(h*420,160,750); g.double_sided=false; g.alpha_cut=Label3D.ALPHA_CUT_DISCARD; g.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC; g.width=9000; k.add_child(g); return
 	var an:=clampf(t.length()*.2+.5,1.6,5.4); var chico: bool=r[0] in["bus","metro"]
 	var col: Color=COLR.get(r[0],Color.from_hsv(fmod(t.hash()*.0001,1.0),.55,.22))
 	if not chico:
 		var b:=MeshInstance3D.new(); var bm:=BoxMesh.new(); bm.size=Vector3(an,.62,.14); b.mesh=bm; var m:=StandardMaterial3D.new(); m.albedo_color=col; m.roughness=.35; b.material_override=m; b.layers=3; b.visibility_range_end=160; k.add_child(b); m.emission_enabled=true;m.emission=col;m.emission_energy_multiplier=.4
-	var l:=Label3D.new(); l.text=t; l.font_size=64; l.pixel_size=.0052 if not chico else .003; l.outline_size=0; l.position.z=.09 if not chico else .78; l.modulate=Color(1,1,1); l.layers=3; l.visibility_range_end=75; l.double_sided=false; l.width=an/.0052; k.add_child(l)
+	var l:=Label3D.new(); l.text=t.to_upper() if NEON.has(r[0]) and not chico else t; l.font=_negra(); l.font_size=64; l.pixel_size=.0052 if not chico else .003; l.outline_size=0; l.position.z=.09 if not chico else .78; l.modulate=Color(1,1,1);
+	if not chico and NEON.has(r[0]) and t.hash()%5<3: l.modulate=NEON[r[0]].lerp(Color.WHITE,.25); l.outline_size=9; l.outline_modulate=Color(NEON[r[0]],.55)
+	l.layers=3; l.visibility_range_end=75; l.double_sided=false; l.width=an/.0052; k.add_child(l)
 	var w:=l.font_size*t.length()*.0052*.52
 	if not chico and w>an-.3: l.pixel_size*=(an-.3)/w
 	if r[0]=="pharmacy":

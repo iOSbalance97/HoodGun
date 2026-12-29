@@ -127,11 +127,11 @@ def coche(nom,L,W,H,cap,mal,suelo=.2,cint=.95,cap_h=.93,mal_h=.98,parab=.75,lune
         al['idx'].append(m['idx']+o);o+=len(m['pos'])
     al={k:np.concatenate(v) for k,v in al.items()}
     escribir(f'{O}/{nom}.glb',[car,rue,('Completo',al)]);print(nom,len(car[1]['idx']),'completo',len(al['idx']))
-coche('compacto',4.05,1.76,1.47,.98,.12,parab=.78,luneta=.42,mal_h=1.02)
-coche('berlina',4.65,1.82,1.45,1.18,.72,parab=.85,luneta=.68)
-coche('todocamino',4.45,1.86,1.66,1.05,.12,parab=.72,luneta=.42,suelo=.26,cint=1.05,cap_h=1.06,mal_h=1.15,rr=.36,eje_d=.88)
-coche('furgoneta',4.95,1.92,1.93,.78,.05,parab=.8,luneta=.1,suelo=.24,cint=1.1,cap_h=1.08,mal_h=1.2,rr=.34,furgo=True)
-coche('familiar',4.62,1.81,1.49,1.12,.1,parab=.82,luneta=.5,mal_h=1.0)
+#coche('compacto',4.05,1.76,1.47,.98,.12,parab=.78,luneta=.42,mal_h=1.02)
+#coche('berlina',4.65,1.82,1.45,1.18,.72,parab=.85,luneta=.68)
+#coche('todocamino',4.45,1.86,1.66,1.05,.12,parab=.72,luneta=.42,suelo=.26,cint=1.05,cap_h=1.06,mal_h=1.15,rr=.36,eje_d=.88)
+#coche('furgoneta',4.95,1.92,1.93,.78,.05,parab=.8,luneta=.1,suelo=.24,cint=1.1,cap_h=1.08,mal_h=1.2,rr=.34,furgo=True)
+#coche('familiar',4.62,1.81,1.49,1.12,.1,parab=.82,luneta=.5,mal_h=1.0)
 # ================= OBJETOS ================= color de vértice; uv=(rugosidad,metal); alfa .5 = luz nocturna
 class M:
     def __init__(s): s.p=[];s.f=[];s.c=[];s.u=[]
@@ -284,6 +284,51 @@ for i in range(6): x0,x1=-3.8+i*1.2667,-3.8+(i+1)*1.2667;xm=(x0+x1)/2;m.tri([(x0
 for z in(-2.8,2.8): m.caja(0,2.6,z,7.4,.3,.06,(.36,.10,.08),r=.9);m.caja(0,.5,z,7.2,.95,.04,(.30,.33,.33),r=.1,m=.3)
 sal('carpa',('Carpa',m))
 m=M();barra(m,(0,.0,0),(0,-.55,0),.008,n=4);prisma(m,0,0,-1.0,-.62,.09,.17,4,(1.,.8,.5),math.pi/4,luz=True);prisma(m,0,0,-.62,-.5,.2,.05,4,FE,math.pi/4,r=.4,m=.7);prisma(m,0,0,-1.04,-1.0,.06,.1,4,FE,math.pi/4);sal('farolillo',('Farolillo',m))
+# --- azoteas, calle y sitios de interés
+BLN=(.62,.62,.60)
+m=M();m.caja(0,.42,0,1.0,.75,.42,(.55,.56,.56),r=.5,m=.3);m.tubo([(-.2,.42,.215),(-.2,.42,.225)],[.28,.28],(.07,.07,.075),n=16);m.caja(0,.03,0,.9,.06,.5,FE);sal('ac',('Ac',m))
+m=M();barra(m,(0,0,0),(0,3.0,0),.022,(.4,.4,.42))
+for y,w in((2.9,.5),(2.7,.62),(2.5,.75),(2.3,.9)): barra(m,(-w/2,y,0),(w/2,y,0),.010,(.45,.45,.47),n=4)
+barra(m,(0,2.5,-.5),(0,2.5,.5),.012,(.45,.45,.47),n=4);prisma(m,.5,.0,.6,.62,.36,.36,12,(.7,.7,.68));barra(m,(.5,0,0),(.5,.6,0),.025,(.4,.4,.42));sal('antena',('Antena',m))
+m=M();m.caja(0,.6,0,.7,1.4,.55,(.42,.24,.17),r=.9);m.caja(0,1.34,0,.86,.1,.7,(.5,.48,.44))
+for x in(-.17,.17): m.tubo([(x,1.38,0),(x,1.75,0)],[.09,.09],(.40,.20,.13),n=8,r=.9)
+sal('chimenea',('Chimenea',m))
+m=M()
+for x in(-.8,.8):
+    for z in(-.8,.8): barra(m,(x,0,z),(x*.85,1.5,z*.85),.05)
+m.tubo([(0,1.5,0),(0,1.55,0),(0,3.3,0)],[1.05,1.12,1.12],(.36,.22,.14),n=14,r=.9);m.tubo([(0,3.3,0),(0,3.95,0)],[1.2,.06],(.16,.16,.17),n=14,r=.7);[m.tubo([(0,y,0),(0,y+.05,0)],[1.14,1.14],(.08,.08,.085),n=14) for y in(1.8,2.4,3.0)];sal('deposito',('Deposito',m))
+m=M()
+for i in range(3):
+    m.tri([(-1+i*1.05-.5,.15,.55),(-1+i*1.05+.5,.15,.55),(-1+i*1.05+.5,.95,-.55),(-1+i*1.05-.5,.95,-.55)],[(0,1,2),(0,2,3),(0,2,1),(0,3,2)],(.015,.03,.09),r=.12,m=.4);barra(m,(-1+i*1.05,0,-.5),(-1+i*1.05,.92,-.5),.02)
+sal('placas',('Placas',m))
+m=M()          # valla publicitaria
+for x in(-3,-1,1,3): barra(m,(x,0,0),(x,1.7,0),.07);barra(m,(x,0,-1.3),(x,1.6,0),.04)
+m.caja(0,3.3,0,8.2,3.2,.16,(.13,.13,.14),r=.5);m.caja(0,3.3,.09,7.9,2.9,.03,(1,1,1),r=.5)
+for x in(-3,0,3): barra(m,(x,1.6,.1),(x,1.5,.9),.02);m.caja(x,1.52,.95,.5,.1,.14,(.9,.88,.8),luz=True)
+sal('vallap',('Vallap',m))
+m=M();m.caja(0,.95,0,.78,1.9,.42,(.06,.20,.42),r=.4,m=.3);m.caja(0,1.35,.215,.46,.34,.02,(.10,.32,.45),luz=.65);m.caja(0,1.06,.24,.40,.05,.12,(.5,.5,.52));m.caja(0,1.76,.22,.70,.2,.03,(.9,.9,.88),luz=.65);m.caja(.2,1.02,.22,.12,.1,.02,(.1,.8,.4),luz=True);sal('cajero',('Cajero',m))
+m=M();RO_=(.42,.035,.03);m.tubo([(0,0,0),(0,.06,0),(0,.08,0),(0,.55,0),(0,.58,0),(0,.62,0),(0,.70,0),(0,.76,0),(0,.80,0)],[.17,.17,.12,.12,.155,.155,.12,.07,.03],RO_,n=12,r=.5)
+for a,b,g in(((-.22,.42,0),(.22,.42,0),.055),((0,.40,0),(0,.40,.20),.075)): m.tubo([a,b],[g,g],RO_,n=10,r=.5);[m.tubo([q,tuple(np.array(q)+(np.array(q)-np.array([0,.41,0]))*.12)],[g+.015,g+.015],(.5,.42,.12),n=10) for q in((a,b) if g<.06 else (b,))]
+sal('hidrante',('Hidrante',m))
+m=M()
+for x in(-.75,.75): m.caja(x,.7,0,.09,1.3,.09,FE)
+m.caja(0,3.6,0,1.9,5.2,.42,(.10,.11,.13),r=.3,m=.4);m.caja(0,3.6,.215,1.75,5.0,.02,(1,1,1),r=.3);m.caja(0,3.6,-.215,1.75,5.0,.02,(1,1,1),r=.3);m.caja(0,.12,0,2.3,.24,.8,(.35,.34,.33));sal('totem',('Totem',m))
+m=M();m.caja(0,.05,0,1.16,.10,.26,(.05,.06,.07));m.caja(-.36,.06,0,.40,.11,.24,(.05,.22,.95),luz=True);m.caja(.36,.06,0,.40,.11,.24,(.05,.22,.95),luz=True);sal('puenteluz',('Puenteluz',m))
+m=M()
+for i,(x,cs) in enumerate(((-1.6,((.62,.02,.03),(.85,.55,.02),(.62,.02,.03))),(0,((.55,.02,.05),)*3),(1.6,((.02,.09,.42),)*3))):
+    m.tubo([(x,0,0),(x,7.2,0),(x,7.3,0)],[.055,.035,.05],(.6,.6,.62),n=8,r=.3,m=.8)
+    for k,c in enumerate(cs):
+        for j in range(4):
+            y=lambda t:7.05-t;x0,x1=x+.04+j*.36,x+.04+(j+1)*.36;z0,z1=math.sin(j*1.3+i)*.10*(j>0),math.sin((j+1)*1.3+i)*.10;h0,h1=((0,.27),(.27,.80),(.80,1.07))[k];d0,d1=j*.03,(j+1)*.03;m.tri([(x0,y(h1)-d0,z0),(x1,y(h1)-d1,z1),(x1,y(h0)-d1,z1),(x0,y(h0)-d0,z0)],[(0,1,2),(0,2,3),(0,2,1),(0,3,2)],c,r=.9)
+sal('banderas',('Banderas',m))
+m=M()          # gasolinera: marquesina, surtidores y monolito de precios
+for x in(-5,5): m.caja(x,2.5,0,.42,5.0,.42,(.62,.62,.62),r=.4)
+m.caja(0,5.3,0,15.5,.95,9.6,(1,1,1),r=.4);m.caja(0,4.8,0,15.3,.06,9.4,(.72,.72,.70),r=.6);m.caja(0,5.02,0,15.62,.12,9.72,(.9,.9,.88),luz=.65)
+for x in(-5,-1.7,1.7,5):
+    m.caja(x,.1,0,1.3,.2,2.6,(.42,.41,.40),r=.9)
+    for z in(-.55,.55): m.caja(x,1.05,z,.62,1.7,.5,(.78,.78,.76),r=.35);m.caja(x,1.45,z+.26*(1 if z>0 else -1),.46,.32,.02,(.12,.4,.3),luz=.65);m.caja(x,1.82,z,.64,.16,.52,(1,1,1),r=.4);barra(m,(x+.33,1.3,z),(x+.36,.6,z),.022,NE)
+for x in(-3.4,0,3.4): m.caja(x,4.74,-2,.9,.04,.5,(1.,.97,.9),luz=True);m.caja(x,4.74,2,.9,.04,.5,(1.,.97,.9),luz=True)
+sal('gasolinera',('Gasolinera',m))
 # árboles: tronco + tarjetas de hojas (malla aparte)
 def arbol(nom,alt,rc,tr,seed,conf='redondo'):
     random.seed(seed);t=M();h=M();hc=alt-rc*(1 if conf=='redondo' or nom=='carrasco' else .4)

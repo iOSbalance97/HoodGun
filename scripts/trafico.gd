@@ -35,7 +35,7 @@ func sembrar(pj: Vector3, pol: bool) -> void:
 		if not libre: continue
 		var tx:=not pol and randf()<.09; if pol: 
 			var r:=red.ruta(q[0],p,true); if r.size()<2: continue
-		var c:=nuevo("berlina" if pol or tx else Ciudad.COCHES.pick_random(),Ciudad.PINT.pick_random(),2 if pol else (1 if tx else 0))
+		var c:=nuevo("berlina" if pol or tx else (Ciudad.COCHES[randi()%5] if randf()<.93 else "deportivo"),Ciudad.PINT.pick_random(),2 if pol else (1 if tx else 0))
 		c.global_position=w; c.rotation.y=atan2(-q[1].x,-q[1].y); c.suelo_n=w.y
 		if pol and red.ar[a][3]==0 and Vector2(q[1]).dot((p-q[0]).normalized())<0: c.rotation.y+=PI
 		autos.append({c=c,a=a,s=s,d=d,ca=ca,v=5.0,pol=pol,ruta=PackedVector2Array(),ir=0,tr=0.0,par=0.0,sal=Vector2.ZERO,mz=0.0,susto=0.0,bajado=false})

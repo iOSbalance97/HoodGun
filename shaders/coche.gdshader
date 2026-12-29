@@ -1,22 +1,30 @@
 shader_type spatial;
+render_mode cull_disabled;
+// carrocería con atlas pintado (color+máscara de pintura, y rugosidad/metal/luz) y piezas sueltas por código de región
 global uniform float noche;
 instance uniform vec4 pintura: source_color=vec4(.5,.5,.5,1.);
-instance uniform vec4 luces=vec4(0.,0.,0.,0.); // faros, freno, tipo(0 normal,1 taxi,2 policía), daño
+instance uniform vec4 luces=vec4(0.,0.,0.,0.); // faros, freno, tipo, daño
 uniform bool multi=false;
-varying vec4 ic; varying vec3 lp;
-void vertex(){ic=multi?INSTANCE_CUSTOM:pintura;lp=VERTEX;}
-void fragment(){int r=int(COLOR.r*12.);vec3 a=ic.rgb;float ru=.28,me=.35,sp=.5;vec3 e=vec3(0);float far=multi?0.:luces.x;float fre=multi?0.:luces.y;float tipo=multi?(ic.a<.5?1.:0.):luces.z;
- if(r==0){CLEARCOAT=1.;CLEARCOAT_ROUGHNESS=.04;
-  if(tipo>.5&&tipo<1.5){a=vec3(.86);if(abs(lp.z*.8+lp.y-.35)<.13&&abs(lp.x)>.7)a=vec3(.7,.03,.03);}
-  if(tipo>1.5){a=vec3(.05,.09,.25);if(lp.y>.62&&lp.y<.86&&abs(lp.x)>.6)a=fract(lp.z*1.6+step(.74,lp.y)*.5)<.5?vec3(.9,.85,.1):vec3(.1,.2,.6);if(lp.y>1.2)a=vec3(.85);}
-  a*=1.-.5*luces.w*(multi?0.:1.);
-  float j=min(abs(lp.z+.62),min(abs(lp.z-.38),abs(lp.z-1.2)));if(j<.006&&abs(lp.x)>.6&&lp.y>.32)a*=.15;}
- else if(r==1){a=vec3(.012,.015,.018);ru=.03;sp=.9;me=0.;}
- else if(r==2){a=vec3(.018);ru=.65;me=0.;}
- else if(r==3){a=vec3(.75);ru=.15;me=1.;}
- else if(r==4){a=vec3(.75,.78,.8);ru=.08;me=.6;e=vec3(1.,.93,.8)*far*6.;}
- else if(r==5){a=vec3(.35,.01,.01);ru=.12;e=vec3(1.,.02,.01)*(far*1.2+fre*5.+.05);}
- else if(r==6){a=vec3(.022);ru=.9;me=0.;}
- else if(r==7){a=vec3(.5,.51,.53);ru=.25;me=.9;}
- else if(r==8){a=vec3(.8);ru=.5;me=0.;}
+uniform sampler2D ac: source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D am: filter_linear_mipmap_anisotropic;
+uniform vec4 espejo=vec4(0.);   // zona de rotulación que se voltea en el otro lado
+uniform vec4 espejo2=vec4(0.);
+uniform float librea=0.;
+varying vec4 ic; varying vec3 lp; varying vec3 ln;
+void vertex(){ic=multi?INSTANCE_CUSTOM:pintura;lp=VERTEX;ln=NORMAL;}
+void fragment(){int r=int(COLOR.r*12.);vec3 p=librea>.5?vec3(.84,.85,.86):ic.rgb;vec3 a=p;float ru=.28,me=.35,sp=.5;vec3 e=vec3(0);float far=multi?0.:luces.x;float fre=multi?0.:luces.y;
+ if(r==11){vec2 u=UV;if(librea>.5&&lp.x>0.&&abs(ln.x)>.5){if(u.x>espejo.x&&u.x<espejo.z&&u.y>espejo.y&&u.y<espejo.w)u.x=espejo.x+espejo.z-u.x;else if(u.x>espejo2.x&&u.x<espejo2.z&&u.y>espejo2.y&&u.y<espejo2.w)u.x=espejo2.x+espejo2.z-u.x;}
+  vec4 q=texture(ac,u);vec3 m=texture(am,u).rgb;float t=q.a;
+  a=mix(q.rgb,p*q.rgb,t);ru=mix(m.r,.30,t);me=mix(m.g,.25,t);sp=mix(m.r<.12?.95:.5,.5,t);
+  CLEARCOAT=t;CLEARCOAT_ROUGHNESS=.03;
+  a*=1.-.5*luces.w*(multi?0.:1.)*t;
+  float b=m.b;if(b>.22&&b<.45)e=q.rgb*(far*5.+.12);else if(b>=.5&&b<.8)e=vec3(1.,.03,.015)*(q.r)*(far*1.+fre*5.+.05);else if(b>=.8)e=q.rgb*.10;
+  a*=mix(.62,1.,smoothstep(.05,.55,lp.y));}
+ else if(r==0){CLEARCOAT=1.;CLEARCOAT_ROUGHNESS=.04;}
+ else if(r==1){a=vec3(.35,.38,.42);ru=.02;sp=.9;me=1.;}
+ else if(r==2){a=vec3(.016);ru=.7;me=0.;}
+ else if(r==3){a=vec3(.62);ru=.18;me=1.;}
+ else if(r==6){a=vec3(.020);ru=.85;me=0.;}
+ else if(r==7){a=vec3(.40,.41,.43);ru=.22;me=.9;}
+ if(!FRONT_FACING&&r!=11)NORMAL=-NORMAL;
  ALBEDO=a;ROUGHNESS=ru;METALLIC=me;SPECULAR=sp;EMISSION=e;}

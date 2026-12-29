@@ -22,11 +22,15 @@ void fragment(){
 	vec3 arm=texture(ta,u).rgb; vec3 nm=texture(tn,u).xyz*2.-1.;
 	a*=mix(tejado&&l==0?.93:.8,tejado&&l==0?1.06:1.18,mac.r); float ru=arm.g;
 	if(l==0&&tejado){a*=mix(.9,1.05,med.r)*.92;}
-	else if(l==0&&wn.y>.5){a*=mix(.78,1.1,med.r);float par=smoothstep(.62,.66,texture(ruido,wp.xz*.023+.37).r);a*=mix(1.,.8,par);}
+	else if(l==0&&wn.y>.5){a=mix(vec3(dot(a,vec3(.33))),a,.18)*vec3(.98,1.,1.03)*mix(.74,1.12,med.r);
+		float dd=length(wp-CAMERA_POSITION_WORLD);if(dd<70.){vec2 cw=wp.xz+(texture(ruido,wp.xz*.12).rg-.5)*2.2;vec2 ci=floor(cw/3.4),cf=fract(cw/3.4);float m1=9.,m2=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 h=fract(sin(vec2(dot(ci+g,vec2(127.1,311.7)),dot(ci+g,vec2(269.5,183.3))))*43758.5);float q=length(g+h-cf);if(q<m1){m2=m1;m1=q;}else if(q<m2)m2=q;}
+			float gr=(1.-smoothstep(.0,.016+fwidth(cw.x)*.25,m2-m1))*smoothstep(.50,.66,texture(ruido,wp.xz*.017+.11).g)*(1.-smoothstep(35.,70.,dd));a*=1.-.55*gr;}float par=smoothstep(.62,.66,texture(ruido,wp.xz*.023+.37).r);a*=mix(1.,.8,par);}
 	if(l==3)a=mix(a,a*vec3(1.35,1.12,.62),smoothstep(.45,.75,mac.r)*.6);
 	if(con_cenital>.5&&wn.y>.3){vec4 q=texture(cenital,(wp.xz-origen)/200.);float k=tejado?1.:smoothstep(.12,.7,q.a)*(l==0?mix(.4,1.,smoothstep(12.,60.,length(wp-CAMERA_POSITION_WORLD))):1.);
 		vec3 g=mix(vec3(1.),texture(tc,u).rgb/max(textureLod(tc,u,8.).rgb,vec3(.04)),.55*clamp(1.-length(wp-CAMERA_POSITION_WORLD)/30.,0.,1.));
-		a=mix(a,min(pow(q.rgb,vec3(1.25))*g*(tejado?.85:.74),vec3(.7)),k);}
+		vec3 fo=pow(q.rgb,vec3(1.25))*g*(tejado?.85:.74);if(!tejado)fo=fo/(1.+fo*1.1)*vec3(1.04,1.,.93);a=mix(a,min(fo,vec3(.6)),k);}
+	if(l==3&&!tejado){float lg=dot(a,vec3(.3,.59,.11));a=mix(a,lg*mix(vec3(.80,1.16,.42),vec3(1.10,1.08,.55),smoothstep(.45,.72,mac.r)),.72);}
+	if(!(tejado&&l==0)&&wn.y>.35){float lu=dot(a,vec3(.3,.59,.11));a*=min(1.,(.27+max(lu-.27,0.)*.3)/max(lu,.01));}
 	vec3 N=normalize(T*nm.x*.9+Bi*nm.y*.9+wn*max(nm.z,.2)); vec3 emi=vec3(0);
 	if(wn.y>.9&&mojado>.01&&!tejado){
 		float ch=smoothstep(.56,.70,med.r*.45+mac.g*.4+texture(ruido,wp.xz*.31).b*.15)*step(float(l),2.5)*mojado;

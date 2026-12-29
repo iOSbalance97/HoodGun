@@ -2,9 +2,9 @@ extends Node3D
 var ciudad: Ciudad; var red: Red; var jug: Jugador; var trafico: Trafico; var gente: Gente; var hud: Hud; var coche: Coche=null
 var cam: Camera3D; var cam_y:=0.0; var cam_x:=-.16; var cam_d:=4.2; var cam_quieta:=0.0; var tiembla:=0.0
 var sol: DirectionalLight3D; var amb: Environment; var cielo: ShaderMaterial; var luces:=[]; var cam_r: Camera3D; var vp: SubViewport
-var hora:=18.6; var noche:=0.0; var mojado:=0.0; var moj_q:=0.0; var reloj_s:=0.0; var calidad:=1; var refl_on:=true; var pend_on:=false
+var hora:=14.5; var noche:=0.0; var mojado:=0.0; var moj_q:=0.0; var reloj_s:=0.0; var calidad:=1; var refl_on:=true; var pend_on:=false
 var listo:=false; var carga:=0.0; var ent:={mov=Vector2.ZERO,corre=false,salta=false,ataca=false,apunta=false,gas=0.0,freno=0.0,dir=0.0,mano=false}
-var tac:={}; var dinero:=120; var balas:=90; var estrellas:=0.0; var poli_on:=true; var calor:=0.0; var sin_ver:=0.0; var pierde:=false; var hay_coche:=false; var meta:=Vector2.INF; var camino:=PackedVector2Array(); var muerto_t:=0.0; var sel:=0; var cnt:=0; var prueba:=""; var billetes:=[]; var arresto:=0.0; var cielo_t:=0.0
+var tac:={}; var dinero:=120; var balas:=90; var estrellas:=0.0; var poli_on:=true; var calor:=0.0; var sin_ver:=0.0; var pierde:=false; var hay_coche:=false; var meta:=Vector2.INF; var camino:=PackedVector2Array(); var muerto_t:=0.0; var sel:=0; var cnt:=0; var prueba:=""; var billetes:=[]; var escudo:=40.0; var cargador:=12; var meta_n:=""; var recarga:=0.0; var arresto:=0.0; var cielo_t:=0.0
 const SITIOS:=[Vector3(8,1,14),Vector3(1020,1,-500),Vector3(1960,1,1790)]
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("prueba="): prueba=a.substr(7)
@@ -18,9 +18,9 @@ func _ready() -> void:
 	if FileAccess.file_exists("res://pruebas/prueba.gd") and prueba!="": var n: Node=load("res://pruebas/prueba.gd").new(); n.juego=self; n.modo=prueba; add_child(n)
 func mundo() -> void:
 	var w:=WorldEnvironment.new(); amb=Environment.new(); w.environment=amb; add_child(w); amb.background_mode=Environment.BG_SKY; var s:=Sky.new(); cielo=ShaderMaterial.new(); cielo.shader=load("res://shaders/cielo.gdshader"); cielo.set_shader_parameter("ruido",load("res://texturas/ruido.png")); s.sky_material=cielo; s.radiance_size=Sky.RADIANCE_SIZE_128; s.process_mode=Sky.PROCESS_MODE_INCREMENTAL; amb.sky=s
-	amb.ambient_light_source=Environment.AMBIENT_SOURCE_SKY; amb.tonemap_mode=Environment.TONE_MAPPER_ACES; amb.tonemap_white=6; amb.glow_enabled=true; amb.glow_intensity=.75; amb.glow_bloom=.04; amb.glow_hdr_threshold=1.05; amb.glow_blend_mode=Environment.GLOW_BLEND_MODE_SCREEN
-	amb.fog_enabled=true; amb.fog_density=.0011; amb.fog_aerial_perspective=.7; amb.fog_sky_affect=0; amb.fog_sun_scatter=.25
-	amb.adjustment_enabled=true; amb.adjustment_contrast=1.07; amb.adjustment_saturation=1.08; var g:=Gradient.new(); g.offsets=PackedFloat32Array([0,.25,.5,.75,1]); g.colors=PackedColorArray([Color(.012,.02,.035),Color(.235,.25,.27),Color(.505,.5,.49),Color(.775,.755,.715),Color(1,.985,.94)]); var gt:=GradientTexture1D.new(); gt.gradient=g; gt.width=256; amb.adjustment_color_correction=gt
+	amb.ambient_light_source=Environment.AMBIENT_SOURCE_SKY; amb.tonemap_mode=Environment.TONE_MAPPER_ACES; amb.tonemap_white=6; amb.glow_enabled=true; amb.glow_intensity=.85; amb.glow_bloom=.05; amb.glow_hdr_threshold=1.05; amb.glow_blend_mode=Environment.GLOW_BLEND_MODE_SCREEN
+	amb.fog_enabled=true; amb.fog_density=.0011; amb.fog_aerial_perspective=.45; amb.fog_sky_affect=0; amb.fog_sun_scatter=.25
+	amb.adjustment_enabled=true; amb.adjustment_contrast=1.06; amb.adjustment_saturation=1.05; var g:=Gradient.new(); g.offsets=PackedFloat32Array([0,.25,.5,.75,1]); g.colors=PackedColorArray([Color(.012,.024,.036),Color(.235,.255,.268),Color(.515,.505,.485),Color(.785,.765,.725),Color(1,.985,.94)]); var gt:=GradientTexture1D.new(); gt.gradient=g; gt.width=256; amb.adjustment_color_correction=gt
 	sol=DirectionalLight3D.new(); sol.shadow_enabled=true; sol.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sol.directional_shadow_max_distance=130; sol.directional_shadow_split_1=.16; sol.shadow_bias=.05; sol.shadow_normal_bias=1.6; sol.directional_shadow_blend_splits=false; add_child(sol)
 	cam=Camera3D.new(); cam.fov=62; cam.far=1100; cam.near=.12; add_child(cam); cam.current=true
 	for i in 7: var l:=OmniLight3D.new(); l.omni_range=21; l.light_color=Color(1,.76,.48); l.light_energy=0; l.omni_attenuation=1.1; add_child(l); luces.append(l)
@@ -123,6 +123,7 @@ func asentar() -> void:
 func _process(dt: float) -> void:
 	if not listo: return
 	if not get_tree().paused: hora=fmod(hora+dt/75.0,24)
+	if humo_r: humo_t-=dt; humo_r.emitting=humo_t>0
 	mojado=move_toward(mojado,moj_q,dt*.4); cielo_t-=dt
 	if cielo_t<=0: cielo_t=.2; luz()
 	RenderingServer.global_shader_parameter_set("reloj",reloj_s); camara(dt)
@@ -133,8 +134,8 @@ func luz() -> void:
 	RenderingServer.global_shader_parameter_set("noche",noche); RenderingServer.global_shader_parameter_set("mojado",mojado); RenderingServer.global_shader_parameter_set("pendientes",1.0 if pend_on else 0.0)
 	cielo.set_shader_parameter("sol",d); cielo.set_shader_parameter("dia",dia); cielo.set_shader_parameter("nubes",.4+mojado*.55)
 	var luna:=d.y<0.02; var ds:=Vector3(-.35,.8,.3).normalized() if luna else Vector3(d.x,maxf(d.y,.07),d.z).normalized(); sol.look_at_from_position(Vector3.ZERO,-ds,Vector3.UP); var cal:=smoothstep(.0,.42,d.y)
-	sol.light_color=Color(.55,.66,1) if luna else Color(1,.55,.3).lerp(Color(1,.95,.87),cal); sol.light_energy=(.22 if luna else lerpf(.25,1.5,smoothstep(.02,.35,d.y)))*(1.0-.55*mojado); sol.shadow_enabled=calidad>0 or not luna
-	amb.ambient_light_energy=lerpf(5.5,1.0,dia); amb.ambient_light_sky_contribution=1; amb.fog_light_color=Color(.07,.055,.06).lerp(Color(.62,.70,.80) if cal>.5 else Color(.72,.50,.40).lerp(Color(.62,.70,.80),cal*2),dia); amb.fog_density=.0011+.0012*mojado+.0007*noche; amb.tonemap_exposure=lerpf(1.25,.98,dia)
+	sol.light_color=Color(.55,.66,1) if luna else Color(1,.55,.3).lerp(Color(1,.93,.82),cal); sol.light_energy=(.22 if luna else lerpf(.25,1.75,smoothstep(.02,.35,d.y)))*(1.0-.55*mojado); sol.shadow_enabled=calidad>0 or not luna
+	amb.ambient_light_energy=lerpf(6.8,.92,dia); amb.ambient_light_sky_contribution=1; amb.fog_light_color=Color(.07,.055,.06).lerp(Color(.70,.74,.78) if cal>.5 else Color(.72,.50,.40).lerp(Color(.62,.70,.80),cal*2),dia); amb.fog_density=.0013+.0012*mojado+.0007*noche; amb.tonemap_exposure=lerpf(1.25,.88,dia)
 	var p:=foco(); var l:=[]; var c:=Vector2i(floori(p.x/20),floori(p.z/20))
 	if noche>.05:
 		for x in range(-2,3): for y in range(-2,3): for q in ciudad.postes.get(c+Vector2i(x,y),[]): if q[2]=="farola" or q[2]=="fernandina": l.append([q[0].distance_to(Vector2(p.x,p.z)),q[0],q[2]=="fernandina"])
@@ -181,7 +182,7 @@ func opcion(o: String) -> void:
 func viaja(p: Vector3) -> void:
 	if coche: subir_bajar(true)
 	jug.global_position=acera(p); jug.velocity=Vector3.ZERO; listo=false; estrellas=0; calor=0
-func destino(p: Vector2) -> void: meta=p; camino=red.ruta(Vector2(foco().x,foco().z),p); hud.aviso("Destino marcado",1.5)
+func destino(p: Vector2, n:="") -> void: meta_n=n; meta=p; camino=red.ruta(Vector2(foco().x,foco().z),p); hud.aviso("Destino marcado",1.5)
 func subir_bajar(forzar:=false) -> void:
 	if muerto_t>0: return
 	if coche:
@@ -211,11 +212,31 @@ func delito(n: float) -> void:
 	if e>estrellas: estrellas=e; sin_ver=0; hud.aviso("¡La policía te busca!",2)
 func destello(p: Vector3) -> void:
 	var l:=OmniLight3D.new(); l.omni_range=9; l.light_energy=3.5; l.light_color=Color(1,.75,.4); add_child(l); l.global_position=p; get_tree().create_timer(.05).timeout.connect(l.queue_free)
+## Humo y marcas de goma al derrapar
+var huellas: MultiMesh; var hue_i:=0; var hue_p:=Vector3.INF; var humo_r: CPUParticles3D; var humo_t:=0.0
+func derrape(c: Coche, dt: float) -> void:
+	if huellas==null:
+		huellas=MultiMesh.new(); huellas.transform_format=MultiMesh.TRANSFORM_3D; var q:=PlaneMesh.new(); q.size=Vector2(.21,.62); var m:=StandardMaterial3D.new(); m.albedo_color=Color(.012,.012,.014,.42); m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; m.roughness=.6; m.render_priority=1; q.material=m; huellas.mesh=q; huellas.instance_count=480
+		for i in 480: huellas.set_instance_transform(i,Transform3D(Basis(),Vector3(0,-900,0)))
+		var mi:=MultiMeshInstance3D.new(); mi.multimesh=huellas; mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.custom_aabb=AABB(Vector3(-9000,-1000,-9000),Vector3(18000,2000,18000)); add_child(mi)
+		humo_r=CPUParticles3D.new(); var g:=QuadMesh.new(); g.size=Vector2(1.5,1.5); var hm:=ShaderMaterial.new(); hm.shader=load("res://shaders/humo.gdshader"); g.material=hm; humo_r.mesh=g; humo_r.amount=46; humo_r.lifetime=1.5; humo_r.local_coords=false; humo_r.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX; humo_r.emission_box_extents=Vector3(.8,.05,.2); humo_r.direction=Vector3.UP; humo_r.spread=50; humo_r.initial_velocity_min=.4; humo_r.initial_velocity_max=1.5; humo_r.gravity=Vector3(0,.7,0); humo_r.damping_min=.5; humo_r.damping_max=1.0; var cu:=Curve.new(); cu.add_point(Vector2(0,.35)); cu.add_point(Vector2(1,1.6)); humo_r.scale_amount_curve=cu; var gr:=Gradient.new(); gr.offsets=PackedFloat32Array([0,.15,1]); gr.colors=PackedColorArray([Color(.8,.8,.8,0),Color(.8,.8,.82,.34),Color(.85,.85,.87,0)]); humo_r.color_ramp=gr; add_child(humo_r)
+	var z: float=c.larg/2-Coche.DAT[c.tipo][4]; humo_r.global_transform=Transform3D(c.global_basis,c.to_global(Vector3(0,.12,z))); humo_r.emitting=true; humo_t=.12
+	if hue_p.distance_to(c.global_position)>.45:
+		hue_p=c.global_position; var v:=c.velocity; var a:=atan2(v.x,v.z) if v.length()>.5 else c.rotation.y
+		for s in[-1,1]: var w: Vector3=c.to_global(Vector3(s*(c.anc/2-.13),0,z)); var n:=Red.normal(w.x,w.z,1.5); w.y=c.suelo_n+.035; huellas.set_instance_transform(hue_i,Transform3D(Basis(Quaternion(Vector3.UP,n))*Basis(Vector3.UP,a),w)); hue_i=(hue_i+1)%480
 func chispa(p: Vector3, col: Color, n:=10) -> void:
 	var c:=CPUParticles3D.new(); var q:=QuadMesh.new(); q.size=Vector2(.05,.05); var m:=StandardMaterial3D.new(); m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color=col; m.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED; q.material=m; c.mesh=q; c.amount=n; c.one_shot=true; c.explosiveness=1; c.lifetime=.5; c.spread=70; c.direction=Vector3.UP; c.initial_velocity_min=2; c.initial_velocity_max=5; add_child(c); c.global_position=p; c.emitting=true; get_tree().create_timer(1.2).timeout.connect(c.queue_free)
+## Lo que pasa al llegar a un sitio del barrio
+func visita(k: String, n: String) -> void:
+	if k in["hospital","salud"] and jug.vida<100 and estrellas==0: jug.vida=100; hud.aviso("Te han curado",2.5)
+	elif k=="policia" and estrellas==0 and escudo<100: escudo=100; hud.aviso("Chaleco antibalas",2.5)
+	elif k=="deporte" and balas<60: balas=60; hud.aviso("Munición",2)
 func disparo() -> void:
-	if balas<=0: hud.aviso("Sin balas",1); return
-	balas-=1; var boca: Vector3=jug.cuerpo.arma.global_position; Sonido.suena(self,"disparo",boca,3); destello(boca); tiembla=.12; gente.asustar(boca,45); if testigos(60): delito(.35)
+	if recarga>0: return
+	if cargador<=0:
+		if balas<=0: hud.aviso("Sin balas",1); return
+		recarga=1.1; hud.aviso("Recargando…",1); get_tree().create_timer(1.1).timeout.connect(func(): var n:=mini(12,balas); cargador=n; balas-=n; recarga=0); return
+	cargador-=1; var boca: Vector3=jug.cuerpo.arma.global_position; Sonido.suena(self,"disparo",boca,3); destello(boca); tiembla=.12; gente.asustar(boca,45); if testigos(60): delito(.35)
 	var o:=cam.global_position; var d:=-cam.global_basis.z; var ini:=o+d*cam_d; var r:=rayo(ini,o+d*160,1|4); var lim: float=160.0 if r.is_empty() else o.distance_to(r.position); var mejor=null
 	for p in gente.lista:
 		if not p.vivo: continue
@@ -232,11 +253,11 @@ func dispara_poli(p: Dictionary, d: float) -> void:
 	var w: Vector3=p.n.arma.global_position; Sonido.suena(self,"disparo",w,0); destello(w); if randf()<clampf(.75-d*.018,.15,.7): (coche.dano(5) if coche and randf()<.6 else hiere(7))
 func hiere(n: float) -> void:
 	if muerto_t>0: return
-	jug.vida-=n; tiembla=.3; if jug.vida<=0: jug.vida=0; hud.gran="HAS CAÍDO"; muerto_t=1.8
+	var pa:=minf(escudo,n*.7); escudo-=pa; n-=pa; jug.vida-=n; tiembla=.3; if jug.vida<=0: jug.vida=0; hud.gran="HAS CAÍDO"; muerto_t=1.8
 func detener(dt: float) -> void:
 	arresto+=dt*1.5; hud.aviso("¡Te están deteniendo, corre!",.4); if arresto>2.4 and muerto_t<=0: hud.gran="DETENIDO"; muerto_t=1.8
 func revivir() -> void:
-	hud.gran=""; jug.vida=100; dinero=maxi(0,dinero-80); balas=maxi(balas,30); arresto=0; jug.arma=false; tac.clear(); viaja(SITIOS[0])
+	hud.gran=""; jug.vida=100; dinero=maxi(0,dinero-80); balas=maxi(balas,30); arresto=0; escudo=maxf(escudo,30); cargador=12; jug.arma=false; tac.clear(); viaja(SITIOS[0])
 func dinero_en(p: Vector3) -> void:
 	var b:=MeshInstance3D.new(); var m:=BoxMesh.new(); m.size=Vector3(.32,.03,.16); var s:=StandardMaterial3D.new(); s.albedo_color=Color(.25,.6,.3); s.emission_enabled=true; s.emission=Color(.1,.6,.2); m.material=s; b.mesh=m; add_child(b); b.global_position=Vector3(p.x,.45+Red.alt3(p),p.z); billetes.append(b)
 func choque(c: Coche, i: float) -> void:

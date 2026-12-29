@@ -55,9 +55,13 @@ func dano(n: float) -> void:
 		humo.amount=22; humo.lifetime=1.6; humo.direction=Vector3.UP; humo.spread=18; humo.initial_velocity_min=1; humo.initial_velocity_max=2.4; humo.gravity=Vector3(0,.8,0); humo.color=Color(.12,.12,.12,.45); humo.position=Vector3(0,1,-larg/2+.6); add_child(humo)
 	if vida<=0 and not quemado: quemado=true; caja.set_instance_shader_parameter("pintura",Color(.02,.02,.02)); juego.explota(self)
 ## Inclina el coche y apoya cada rueda en el terreno (tráfico: sin rayos)
-func postura(dt: float) -> void:
+## Suelo bajo un punto, esté en la calle o encima de un puente
+func piso(w: Vector3) -> float:
+	var r:=get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(w+Vector3(0,1.2,0),w-Vector3(0,2.5,0),1)); return r.position.y if r else Red.alt3(w)
+func postura(dt: float, del:=NAN, det:=NAN) -> void:
+	if not is_nan(del): apoya([del,del,det,det],dt,Vector2.ZERO); return
 	var hs:=[]
-	for i in 4: var w: Vector3=to_global(Vector3(ruedas[i][0].position.x,0,ruedas[i][0].position.z)); hs.append(Red.alt3(w))
+	for i in 4: var w: Vector3=to_global(Vector3(ruedas[i][0].position.x,0,ruedas[i][0].position.z)); hs.append(piso(w))
 	apoya(hs,dt,Vector2.ZERO)
 func apoya(hs: Array, dt: float, ex: Vector2) -> void:
 	suelo_n=(hs[0]+hs[1]+hs[2]+hs[3])/4; var pit: float=((hs[0]+hs[1])-(hs[2]+hs[3]))/2/2.7; var rol: float=((hs[0]+hs[2])-(hs[1]+hs[3]))/2/1.5
@@ -110,4 +114,4 @@ var empuje:=Vector3.ZERO
 func golpeado(v: Vector3, imp: float) -> void: empuje=v; dano(imp*imp*.04)
 func inercia(dt: float) -> bool:
 	if empuje.length()<.3: return false
-	velocity=empuje; velocity.y=0; move_and_slide(); global_position.y=Red.alt3(global_position); postura(dt); empuje=empuje.lerp(Vector3.ZERO,minf(1,dt*2.4)); return true
+	velocity=empuje; velocity.y=0; move_and_slide(); global_position.y=piso(global_position); postura(dt); empuje=empuje.lerp(Vector3.ZERO,minf(1,dt*2.4)); return true

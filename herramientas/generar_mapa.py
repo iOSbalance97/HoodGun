@@ -155,7 +155,11 @@ for wid,(ns,t) in ways.items():
     W=max(2.8,min(w+ex_,max(tope,2.8)))
     nom=t.get('name',t.get('ref',''))
     calles.append(dict(id=wid,ns=[n for n in ns if n in P],L=L,c=c,uno=uno,lan=lan,W=W,ap=aparca,nom=nom,v=t.get('maxspeed','')))
-CL=[c['L'] for c in calles]; CB=[c['L'].buffer(c['W']/2,quad_segs=5) for c in calles]; CT=STRtree(CL); CBT=STRtree(CB)
+import autovia as AV
+from relieve import Relieve
+RL=Relieve(f'{OUT}/alto.bin');VI=AV.Vias(calles,ways,grado,P,RL,os.path.dirname(DAT.rstrip('/'))+'/datos/malla/alturas/dsm.npy')
+CL=[c['L'] for c in calles]; CB=[c['cb'] for c in calles]; CT=STRtree(CL); CBT=STRtree(CB)
+CBG=[c['cbg'] for c in calles]; CGT=STRtree(CBG); AUG=[c['cbg'] for c in calles if AV.es_auto(c)];AUT=STRtree(AUG)
 print('calles',len(calles))
 # ---------------------------------------------------------------- clases de suelo
 # capas de textura: 0 asfalto 1 baldosa 2 losa 3 césped 4 tierra 5 arena 6 hormigón 7 grava 8 teja 9 liso
@@ -203,8 +207,7 @@ class Zona:
     def __init__(s): s.m=collections.defaultdict(lambda:[[],[],[],[],[],[]]); s.i=collections.defaultdict(list); s.rot=[]; s.n=collections.Counter()
     def add(s,k,pos,nor,uv,uv2,col):       # triángulos sueltos -> se indexan al guardar
         a=s.m[k]; a[0].extend(pos);a[1].extend(nor);a[2].extend(uv);a[3].extend(uv2);a[4].extend(col);a[5].extend([OFF[0]]*len(pos))
-from relieve import Relieve
-RL=Relieve(f'{OUT}/alto.bin');OFF=[np.nan]        # cota fija de lo que se está añadiendo (edificios); nan = se apoya en el terreno
+OFF=[np.nan]        # cota fija de lo que se está añadiendo (edificios); nan = se apoya en el terreno
 def HT(x,y): return float(RL.h(np.array([x]),np.array([-y]))[0])
 Z=collections.defaultdict(Zona)
 def zk(x,y): return (math.floor(x/T),math.floor(y/T))
@@ -225,7 +228,7 @@ def trocea(g,x0,y0,x1,y1):          # a celdas de la rejilla del relieve, por mi
     return [w for q in c for w in trocea(shapely.clip_by_rect(g,*q),*q)]
 def plano(z,k,poly,y,lay,tint):
     if poly.is_empty: return
-    if k in('suelo','agua') and not math.isfinite(OFF[0]):
+    if k in('suelo','agua','puente') and not math.isfinite(OFF[0]):
         a=poly.bounds;p=RL.p;a=[math.floor(a[0]/p+1e-6)*p,math.floor(a[1]/p+1e-6)*p,math.ceil(a[2]/p-1e-6)*p,math.ceil(a[3]/p-1e-6)*p];poly=[w for q in trocea(poly,*a) for w in (q.geoms if hasattr(q,'geoms') else [q])]
         for q in poly:
             if q.geom_type!='Polygon' or q.area<.02: continue
@@ -253,10 +256,13 @@ KX=range(math.floor(x0/T),math.floor(x1/T)+1);KY=range(math.floor(y0/T),math.flo
 for kx in KX:
     for ky in KY:
         bb=box(kx*T,ky*T,kx*T+T,ky*T+T); z=Z[(kx,ky)]; resto=bb
-        asf=unary_union([CB[i] for i in CBT.query(bb,predicate='intersects')]).intersection(bb)
+        asf=unary_union([CBG[i] for i in CGT.query(bb,predicate='intersects')]).intersection(bb)
         asf=shapely.set_precision(asf,.01)
         # islotes minúsculos entre carriles fuera
-        if not asf.is_empty: plano(z,'suelo',asf,0,0,G)
+        if not asf.is_empty:
+            au_=unary_union([AUG[i] for i in AUT.query(bb,predicate='intersects')]);au_=shapely.set_precision(au_.intersection(asf),.01)
+            if not au_.is_empty: plano(z,'puente',au_,0,0,G);plano(z,'suelo',shapely.set_precision(asf.difference(au_),.01),0,0,G)
+            else: plano(z,'suelo',asf,0,0,G)
         for q in (asf.geoms if hasattr(asf,'geoms') else [asf]):
             if q.geom_type!='Polygon': continue
             q=shapely.geometry.polygon.orient(q,1)
@@ -268,7 +274,8 @@ for kx in KX:
                     d=math.dist(a,b)
                     if d<.02: continue
                     nx,ny=(b[1]-a[1])/d,-(b[0]-a[0])/d     # hacia fuera del asfalto -> el bordillo mira hacia dentro
-                    quad(z,'suelo',b,a,0,HA,(-nx,0,ny),6,6,0,0,(0,0),(1.25,1.22,1.18))
+                    if len(AUT.query(Point(m),predicate='dwithin',distance=.05)): quad(z,'suelo',b,a,0,HA,(-nx,0,ny),4,4,0,0,(0,0),(.8,.8,.7))      # autovía: sin bordillo
+                    else: quad(z,'suelo',b,a,0,HA,(-nx,0,ny),6,6,0,0,(0,0),(1.25,1.22,1.18))
         resto=resto.difference(asf)
         cand=sorted([AR[i] for i in AT2.query(bb,predicate='intersects')],key=lambda a:a[2])
         porc=collections.OrderedDict()
@@ -551,7 +558,8 @@ for ns,t in ways.values():
         for a,b in zip(p[:-1],p[1:]):
             z=Z[zk((a[0]+b[0])/2,(a[1]+b[1])/2)]; d=math.dist(a,b)
             if d<.05: continue
-            if k in('wall','retaining_wall'): caja(z,'muro',[a,b],.22,0,h,0,(.95,.85,.78))
+            if k in('wall','retaining_wall'):
+                au_=len(AUT.query(Point((a[0]+b[0])/2,(a[1]+b[1])/2),predicate='dwithin',distance=30))>0;caja(z,'muro',[a,b],.22,0,max(h,2.6) if au_ and k=='wall' else h,3 if au_ else 0,(.86,.9,.8) if au_ else (.95,.85,.78))      # junto a la autovía: pantalla acústica de hormigón
             elif k=='hedge': caja(z,'seto',[a,b],.7,0,h,0,G)
             else: quad(z,'valla',a,b,HA,h,((b[1]-a[1])/d,0,(b[0]-a[0])/d),0,d,0,h,(0 if k=='fence' else 1,0),G)
 for L in vias:
@@ -565,14 +573,22 @@ for L in vias:
                 caja(Z[zk(m.x,m.y)],'suelo',[a,b],.07,HA,HA+.12,0,(.8,.7,.62))
 # el uv de caja() en 'suelo' lleva la capa en uv.x: corregir
 # ---------------------------------------------------------------- marcas viales
+ELV={id(c['L']):c for c in calles if c['el'] is not None}
+for c in calles:
+    if c['el'] is not None: c['ap']=[0,0]
+AV.pinta(VI,Z,zk,OFF);AV.carteles(VI,Z,zk,ways,tn)
 def raya(L,off,w,trazo,hueco,ini=0,fin=None,col=G):
-    fin=L.length if fin is None else fin; d=ini
+    fin=L.length if fin is None else fin; d=ini; ce=ELV.get(id(L))
     while d<fin-.3:
         e=min(d+trazo,fin); a=L.interpolate(d);b=L.interpolate(e); l=math.dist((a.x,a.y),(b.x,b.y))
         if l>.2:
             nx,ny=(b.y-a.y)/l,-(b.x-a.x)/l; z=Z[zk(a.x,a.y)]; q=[]
-            for p,s in((a,off-w/2),(b,off-w/2),(b,off+w/2),(a,off+w/2)): q.append((p.x+nx*s,.012,-(p.y+ny*s)))
-            z.add('marca',[q[0],q[2],q[3],q[0],q[1],q[2]][::-1],[(0,1,0)]*6,[(0,0)]*6,[(0,0)]*6,[col]*6)
+            y0=y1=.012
+            if ce is not None:
+                (s0,e0),(s1,e1)=VI.alt(ce,d),VI.alt(ce,e)
+                if s0 or s1: OFF[0]=0.;y0,y1=e0+.035,e1+.035
+            for p,s,y_ in((a,off-w/2,y0),(b,off-w/2,y1),(b,off+w/2,y1),(a,off+w/2,y0)): q.append((p.x+nx*s,y_,-(p.y+ny*s)))
+            z.add('marca',[q[0],q[2],q[3],q[0],q[1],q[2]][::-1],[(0,1,0)]*6,[(0,0)]*6,[(0,0)]*6,[col]*6);OFF[0]=np.nan
         d=e+hueco
 cruces=[P[n] for n,g in grado.items() if g>=3 and n in P]; XT=STRtree([Point(c) for c in cruces])
 def libre(L):       # tramos lejos de los cruces
@@ -587,6 +603,7 @@ for i,c in enumerate(calles):
     for n in c['ns']: porn[n].append(i)
 for c in calles:
     if c['c']=='service': continue
+    if AV.es_auto(c): AV.marcas(VI,c,raya);continue
     tr_=libre(c['L']); apw=[{0:0,1:2.1,2:4.3,3:4.8}[a] for a in c['ap']]; util=c['W']-sum(apw); cen=(apw[0]-apw[1])/2   # + = derecha
     c['cen']=cen;c['util']=util
     nl=max(1,min(c['lan'],int(util/2.6)));c['nl']=nl
@@ -616,7 +633,9 @@ for n,t in tn.items():
     if n not in P: continue
     x,y=P[n]; h=t.get('highway')
     if h in('crossing','traffic_signals') and porn.get(n):
-        ci=porn[n][0];c=calles[ci];L=c['L'];d=L.project(Point(x,y)); a=L.interpolate(max(0,d-1));b=L.interpolate(min(L.length,d+1));l=max(.01,math.dist((a.x,a.y),(b.x,b.y)));ux,uy=(b.x-a.x)/l,(b.y-a.y)/l
+        ci=porn[n][0];c=calles[ci];L=c['L'];d=L.project(Point(x,y))
+        if c['el'] is not None and VI.alt(c,d)[0]: continue
+        a=L.interpolate(max(0,d-1));b=L.interpolate(min(L.length,d+1));l=max(.01,math.dist((a.x,a.y),(b.x,b.y)));ux,uy=(b.x-a.x)/l,(b.y-a.y)/l
         if h=='crossing' and t.get('crossing')!='unmarked':
             npaso+=1; W=c['W']; k=int(W/1.0)
             for i in range(k):
@@ -666,19 +685,20 @@ for ns,t in ways.values():
             L=LineString(p)
             for d in np.arange(0,L.length,7):
                 q=L.interpolate(d);Z[zk(q.x,q.y)].i['arbol'].append((q.x,HA,-q.y,h01(d)*6.28,.7+h01((d,1))*.5,h01((d,2))))
-reales=len(lamps); LT=STRtree([Point(l) for l in lamps]); nuevas=[]
+LAM={};reales=len(lamps); LT=STRtree([Point(l) for l in lamps]); nuevas=[]
 for c in calles:       # solo donde el mapa no tiene ninguna farola registrada
     if c['c']=='service': continue
-    L=c['L'];k=0
-    for d in np.arange(8,L.length,28):
+    L=c['L'];k=0;au=AV.es_auto(c)
+    if au and c['t'].get('lit')=='no': continue
+    for d in np.arange(8,L.length,42 if au else 28):
         q=L.interpolate(d)
         if len(LT.query(q,predicate='dwithin',distance=40)): continue
         e=L.interpolate(min(L.length,d+.5));l=math.dist((q.x,q.y),(e.x,e.y))
         if l<.1: continue
-        s=1 if k%2 or c['uno'] else -1;k+=1;o=s*(c['W']/2+.5);x,y=q.x+(e.y-q.y)/l*o,q.y-(e.x-q.x)/l*o
+        s=1 if k%2 or c['uno'] else -1;k+=1;o=(c['hr']+1.3) if au else s*(c['W']/2+.5);x,y=q.x+(e.y-q.y)/l*o,q.y-(e.x-q.x)/l*o
         if len(CBT.query(Point(x,y),predicate='within')) or len(BT.query(Point(x,y),predicate='dwithin',distance=.5)) or any(math.dist((x,y),m)<18 for m in nuevas[-60:]): continue
-        nuevas.append((x,y))
-for i,(x,y) in enumerate(lamps+nuevas): Z[zk(x,y)].i['farola'].append((x,HA,-y,mira(x,y),1,h01(i)))
+        nuevas.append((x,y));LAM[(x,y)]=(max(0.,VI.alt(c,d)[1]-HT(x,y)) if c['el'] is not None else 0.,1.45 if au else 1)
+for i,(x,y) in enumerate(lamps+nuevas): Z[zk(x,y)].i['farola'].append((x,HA+LAM.get((x,y),(0,1))[0],-y,mira(x,y),LAM.get((x,y),(0,1))[1],h01(i)))
 print('farolas reales',reales,'añadidas',len(nuevas))
 # rótulos reales de comercios
 FC=STRtree([LineString([f[1],f[2]]) for f in fach]); nr=0
@@ -709,7 +729,7 @@ for (kx,ky) in list(Z):
         if k in('suelo','techo') : u2=[(0,0)]*len(p) if False else u2
         arr=np.zeros((len(p),14),np.float32);arr[:,0:3]=p;arr[:,3:6]=n;arr[:,6:8]=u;arr[:,8:10]=u2;arr[:,10:13]=c;arr[:,13]=1;of=np.array(of)
         if k=='foto': arr=np.c_[arr,np.array(z.at,np.float32)]
-        if k in('suelo','techo'):       # caja() guarda la capa en uv2
+        if k in('suelo','techo','puente'):       # caja() guarda la capa en uv2
             m=(arr[:,6]==0)&(arr[:,8]>0);arr[m,6]=arr[m,8]
         fij=np.isfinite(of);arr[fij,1]+=of[fij];lib_=arr[~fij]
         if len(lib_):
@@ -744,7 +764,12 @@ for c in calles:
     except:v={'motorway':90,'primary':50,'secondary':50,'tertiary':40,'service':15}.get(c['c'],30)
     for i in range(1,len(ns)):
         if i==len(ns)-1 or grado[ns[i]]>2:
-            seg=ns[s:i+1];ar.append([nid(seg[0]),nid(seg[-1]),[round(q,2) for n in seg for q in(P[n][0],-P[n][1])],int(c['uno']),c.get('nl',1),round(c['W'],1),round(c.get('cen',0),2),round(c.get('util',c['W']),2),ni[c['nom']],v,['motorway','primary','secondary','tertiary','residential','service'].index(c['c'].replace('_link','') if c['c'].replace('_link','') in('motorway','primary','secondary','tertiary','service') else 'residential'),int(any(n in sem for n in seg))]);s=i
+            seg=ns[s:i+1];ptl=[q for n in seg for q in(P[n][0],-P[n][1])];ex=[]
+            if c['el'] is not None:         # calzada elevada: puntos cada 6 m con su cota
+                d0,d1=[c['L'].project(Point(P[n])) for n in(seg[0],seg[-1])];d0=0. if s==0 else d0;d1=c['L'].length if i==len(ns)-1 else d1;mm=[d0]+[d for d in c['s'] if d0+.5<d<d1-.5]+[d1];ptl=[];co=[]
+                for d in mm: q=c['L'].interpolate(d);ptl+=[q.x,-q.y];v_=VI.alt(c,d);co.append(round(v_[1],2) if v_[0] else None)
+                if any(v_ is not None for v_ in co): ex=[co]
+            ar.append([nid(seg[0]),nid(seg[-1]),[round(q,2) for q in ptl],int(c['uno']),c.get('nl',1),round(c['W'],1),round(c.get('cen',0),2),round(c.get('util',c['W']),2),ni[c['nom']],v,['motorway','primary','secondary','tertiary','residential','service'].index(c['c'].replace('_link','') if c['c'].replace('_link','') in('motorway','primary','secondary','tertiary','service') else 'residential'),int(any(n in sem for n in seg))]+ex);s=i
 pn=[];pi={};pa=[]
 def pid(n):
     if n not in pi: pi[n]=len(pn);pn.append([round(P[n][0],2),round(-P[n][1],2)])

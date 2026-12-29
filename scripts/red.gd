@@ -84,6 +84,15 @@ func en(a: int, sent: int, d: float, carril: int) -> Array:
 	if e[3]==1: off=e[6]-e[7]/2.0+e[7]*(carril%n+.5)/n
 	else: off=e[6]+sent*(e[7]/2.0*((carril%n)+.5)/n)
 	return [p+der*off,dir*sent]
+## Cota de la calzada a "d" metros de la arista (sube a puentes y enlaces).
+func cota(a: int, sent: int, d: float, p: Vector2) -> float:
+	var e: Array=ar[a]
+	if e.size()<13: return alt(p.x,p.y)
+	var v: PackedVector2Array=pts[a]; var s: float=clampf(d if sent>0 else lon[a]-d,0,lon[a]); var k:=1; var l:=0.0
+	while k<v.size()-1 and l+v[k].distance_to(v[k-1])<s: l+=v[k].distance_to(v[k-1]); k+=1
+	var y0=e[12][k-1]; var y1=e[12][k]
+	if y0==null or y1==null: return alt(p.x,p.y)
+	return lerpf(y0,y1,clampf((s-l)/maxf(.01,v[k].distance_to(v[k-1])),0,1))
 func carriles(a: int) -> int:
 	return maxi(1,int(ar[a][4])) if ar[a][3]==1 else maxi(1,int(ar[a][4])/2)
 func ruta(a: Vector2,b: Vector2,urg:=false) -> PackedVector2Array:

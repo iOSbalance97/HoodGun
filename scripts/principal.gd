@@ -4,13 +4,14 @@ var cam: Camera3D; var cam_y:=0.0; var cam_x:=-.16; var cam_d:=4.2; var cam_quie
 var sol: DirectionalLight3D; var amb: Environment; var cielo: ShaderMaterial; var luces:=[]; var cam_r: Camera3D; var vp: SubViewport
 var hora:=18.6; var noche:=0.0; var mojado:=0.0; var moj_q:=0.0; var reloj_s:=0.0; var calidad:=1; var refl_on:=true; var pend_on:=false
 var listo:=false; var carga:=0.0; var ent:={mov=Vector2.ZERO,corre=false,salta=false,ataca=false,apunta=false,gas=0.0,freno=0.0,dir=0.0,mano=false}
-var tac:={}; var dinero:=120; var balas:=90; var estrellas:=0.0; var calor:=0.0; var sin_ver:=0.0; var pierde:=false; var hay_coche:=false; var meta:=Vector2.INF; var camino:=PackedVector2Array(); var muerto_t:=0.0; var sel:=0; var cnt:=0; var prueba:=""; var billetes:=[]; var arresto:=0.0; var cielo_t:=0.0
+var tac:={}; var dinero:=120; var balas:=90; var estrellas:=0.0; var poli_on:=true; var calor:=0.0; var sin_ver:=0.0; var pierde:=false; var hay_coche:=false; var meta:=Vector2.INF; var camino:=PackedVector2Array(); var muerto_t:=0.0; var sel:=0; var cnt:=0; var prueba:=""; var billetes:=[]; var arresto:=0.0; var cielo_t:=0.0
 const SITIOS:=[Vector3(8,1,14),Vector3(1020,1,-500),Vector3(1960,1,1790)]
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("prueba="): prueba=a.substr(7)
 	hud=Hud.new(); hud.juego=self; var cl:=CanvasLayer.new(); add_child(cl); cl.add_child(hud); hud.process_mode=Node.PROCESS_MODE_ALWAYS; process_mode=Node.PROCESS_MODE_ALWAYS
 	await get_tree().process_frame; await get_tree().process_frame
 	mundo(); red=Red.new(); red.cargar(); hud.red=red; ciudad=Ciudad.new(); add_child(ciudad); ciudad.preparar(); carga=.3
+	var cf:=ConfigFile.new(); if cf.load("user://ajustes.cfg")==OK: poli_on=cf.get_value("juego","policia",true)
 	jug=Jugador.new().crear(self); add_child(jug); jug.global_position=acera(SITIOS[0]); jug.process_mode=PROCESS_MODE_PAUSABLE
 	trafico=Trafico.new(); trafico.red=red; trafico.ciudad=ciudad; trafico.juego=self; gente=Gente.new(); gente.red=red; gente.juego=self; trafico.process_mode=PROCESS_MODE_PAUSABLE; gente.process_mode=PROCESS_MODE_PAUSABLE; add_child(trafico); add_child(gente)
 	poner_calidad(1); var am:=AudioStreamPlayer.new(); am.stream=Sonido.de("ambiente",true); am.volume_db=-16; add_child(am); am.play()
@@ -172,6 +173,10 @@ func opcion(o: String) -> void:
 		"lluvia": moj_q=0.0 if moj_q>.5 else 1.0; reflejos()
 		"reflejos": refl_on=not refl_on; reflejos()
 		"pend": pend_on=not pend_on
+		"poli":
+			poli_on=not poli_on; guarda()
+			if not poli_on: sin_buscar()
+		"estre": sin_buscar(); hud.menu=false; pausa(false)
 		"ir0","ir1","ir2": hud.menu=false; pausa(false); viaja(SITIOS[int(o[2])])
 func viaja(p: Vector3) -> void:
 	if coche: subir_bajar(true)
@@ -194,7 +199,13 @@ func subir_bajar(forzar:=false) -> void:
 func testigos(r: float) -> bool:
 	for p in gente.lista: if p.vivo and p.n.global_position.distance_to(foco())<r and randf()<.5: return true
 	return false
+## Quita las estrellas y manda a casa a las patrullas
+func sin_buscar() -> void:
+	estrellas=0; calor=0; sin_ver=0; pierde=false; arresto=0
+func guarda() -> void:
+	var c:=ConfigFile.new(); c.set_value("juego","policia",poli_on); c.save("user://ajustes.cfg")
 func delito(n: float) -> void:
+	if not poli_on: return
 	calor=minf(6,calor+n); var e:=0.0
 	for i in 5: if calor>=[1.0,2.4,3.8,5.0,6.0][i]: e=i+1
 	if e>estrellas: estrellas=e; sin_ver=0; hud.aviso("¡La policía te busca!",2)

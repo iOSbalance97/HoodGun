@@ -20,10 +20,11 @@ void fragment(){
 	vec4 mac=texture(ruido,wp.xz*.011); vec4 med=texture(ruido,wp.xz*.09);
 	vec3 a=texture(tc,u).rgb*COLOR.rgb*2.;
 	vec3 arm=texture(ta,u).rgb; vec3 nm=texture(tn,u).xyz*2.-1.;
-	a*=mix(.8,1.18,mac.r); float ru=arm.g;
-	if(l==0&&wn.y>.5){a*=mix(.78,1.1,med.r);float par=smoothstep(.62,.66,texture(ruido,wp.xz*.023+.37).r);a*=mix(1.,.8,par);}
+	a*=mix(tejado&&l==0?.93:.8,tejado&&l==0?1.06:1.18,mac.r); float ru=arm.g;
+	if(l==0&&tejado){a*=mix(.9,1.05,med.r)*.92;}
+	else if(l==0&&wn.y>.5){a*=mix(.78,1.1,med.r);float par=smoothstep(.62,.66,texture(ruido,wp.xz*.023+.37).r);a*=mix(1.,.8,par);}
 	if(l==3)a=mix(a,a*vec3(1.35,1.12,.62),smoothstep(.45,.75,mac.r)*.6);
-	if(con_cenital>.5&&wn.y>.3){vec4 q=texture(cenital,(wp.xz-origen)/200.);float k=tejado?1.:smoothstep(.12,.7,q.a);
+	if(con_cenital>.5&&wn.y>.3){vec4 q=texture(cenital,(wp.xz-origen)/200.);float k=tejado?1.:smoothstep(.12,.7,q.a)*(l==0?mix(.4,1.,smoothstep(12.,60.,length(wp-CAMERA_POSITION_WORLD))):1.);
 		vec3 g=mix(vec3(1.),texture(tc,u).rgb/max(textureLod(tc,u,8.).rgb,vec3(.04)),.55*clamp(1.-length(wp-CAMERA_POSITION_WORLD)/30.,0.,1.));
 		a=mix(a,min(pow(q.rgb,vec3(1.25))*g*(tejado?.85:.74),vec3(.7)),k);}
 	vec3 N=normalize(T*nm.x*.9+Bi*nm.y*.9+wn*max(nm.z,.2)); vec3 emi=vec3(0);

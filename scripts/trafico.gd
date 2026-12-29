@@ -28,7 +28,7 @@ func sembrar(pj: Vector3, pol: bool) -> void:
 	for n in 10:
 		var a: int=l.pick_random(); var e: Array=red.ar[a]
 		if red.lon[a]<14 or (e[10]==5 and randf()<.85): continue
-		var s:=1 if e[3]==1 or randf()<.5 else -1; var d:=randf()*red.lon[a]; var ca:=randi()%4; var q:=red.en(a,s,d,ca); var w:=Vector3(q[0].x,Red.alt(q[0].x,q[0].y),q[0].y); var dd:=w.distance_to(pj)
+		var s:=1 if e[3]==1 or randf()<.5 else -1; var d:=randf()*red.lon[a]; var ca:=randi()%4; var q:=red.en(a,s,d,ca); var w:=Vector3(q[0].x,red.cota(a,s,d,q[0]),q[0].y); var dd:=w.distance_to(pj)
 		if dd<(70 if pol else 95) or dd>(170 if pol else 290) or (dd<(90 if pol else 190) and juego.ve(w)): continue
 		var libre:=true
 		for o in autos: if o.c.global_position.distance_to(w)<11: libre=false; break
@@ -72,7 +72,9 @@ func mover(a: Dictionary, dt: float, pj: Vector3) -> void:
 	var d2:=obj-yo; var dd:=d2 if d2.length()>.02 else fr*.01
 	var ang:=atan2(-lerpf(dd.x,q[1].x,.5),-lerpf(dd.y,q[1].y,.5)) if a.mz>0 else atan2(-q[1].x,-q[1].y)
 	var g:=wrapf(ang-c.rotation.y,-PI,PI); if a.v>.2: c.rotation.y+=g*minf(1,dt*(2.2+a.v*.45))
-	c.global_position=Vector3(obj.x,Red.alt(obj.x,obj.y),obj.y); c.postura(dt); c.rodar(dt,a.v,clampf(g*1.5,-.5,.5)); c.vel=a.v; c.velocity=Vector3(fr.x,0,fr.y)*a.v
+	var y:=red.cota(a.a,a.s,a.d,obj); if red.ar[a.a].size()<13: c.postura(dt,Red.alt(obj.x+fr.x*1.35,obj.y+fr.y*1.35),Red.alt(obj.x-fr.x*1.35,obj.y-fr.y*1.35))
+	else: c.postura(dt,red.cota(a.a,a.s,a.d+1.35,obj+fr*1.35),red.cota(a.a,a.s,a.d-1.35,obj-fr*1.35))
+	c.global_position=Vector3(obj.x,lerpf(c.global_position.y,y,minf(1,dt*14)),obj.y); c.rodar(dt,a.v,clampf(g*1.5,-.5,.5)); c.vel=a.v; c.velocity=Vector3(fr.x,0,fr.y)*a.v
 	a.tr-=dt
 	if a.tr<0: a.tr=.3; c.luces(1.0 if juego.noche>.35 else 0.0,1.0 if fren or a.v<.1 else 0.0)
 func delante(yo: Vector2, fr: Vector2, o: Vector3, m: float) -> float:

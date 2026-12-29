@@ -72,7 +72,7 @@ func _draw() -> void:
 	# vida, dinero, estrellas
 	var jv: float=juego.jug.vida; draw_rect(Rect2(m.x,m.y+172,216,8),Color(0,0,0,.6)); draw_rect(Rect2(m.x+1,m.y+173,214*jv/100,6),Color(.3,.75,.35) if jv>30 else Color(.9,.2,.15))
 	txt(Vector2(R-330,40),"%d €"%juego.dinero,28,Color(.55,.9,.5),HORIZONTAL_ALIGNMENT_RIGHT,270)
-	for i in 5: estrella(Vector2(R-190+i*28,64),12,AM if i<int(ceil(juego.estrellas)) and (not juego.pierde or fmod(Time.get_ticks_msec()*.004,1)<.5) else Color(0,0,0,.45))
+	if juego.poli_on: for i in 5: estrella(Vector2(R-190+i*28,64),12,AM if i<int(ceil(juego.estrellas)) and (not juego.pierde or fmod(Time.get_ticks_msec()*.004,1)<.5) else Color(0,0,0,.45))
 	if juego.jug.arma and not juego.en_coche(): txt(Vector2(R-330,100),"%d"%juego.balas,22,Color.WHITE,HORIZONTAL_ALIGNMENT_RIGHT,270); var c:=size*.5; draw_circle(c,2.2,Color.WHITE); draw_arc(c,9,0,TAU,24,Color(1,1,1,.55),1.5,true)
 	if calle!="": var al:=clampf(calle_t,0,1)*.4+.6; txt(Vector2(m.x+226,m.y+148),calle,21,Color(1,1,1,al)); txt(Vector2(m.x+226,m.y+168),barrio,15,Color(AM,al))
 	txt(Vector2(m.x+226,m.y+20),"%02d:%02d"%[int(juego.hora),int(fmod(juego.hora,1)*60)],20)
@@ -137,9 +137,9 @@ func dibuja_mapa() -> void:
 	draw_circle(Vector2(size.x-46,40),24,Color(1,1,1,.2)); txt(Vector2(size.x-76,47),"X",20,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,60); draw_circle(Vector2(size.x-46,size.y-126),24,Color(1,1,1,.2)); txt(Vector2(size.x-76,size.y-118),"+",26,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,60); draw_circle(Vector2(size.x-46,size.y-50),24,Color(1,1,1,.2)); txt(Vector2(size.x-76,size.y-42),"-",26,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,60)
 	txt(Vector2(0,size.y-14),"Toca el mapa para marcar destino  ·  © OpenStreetMap  ·  © Dirección General del Catastro",13,Color(.75,.75,.75),HORIZONTAL_ALIGNMENT_CENTER,size.x)
 func dibuja_menu() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color(.02,.02,.04,.78)); txt(Vector2(0,66),"PAUSA",42,AM,HORIZONTAL_ALIGNMENT_CENTER,size.x); txt(Vector2(0,size.y-14),"Barrio real: %s   ·   %d fps"%[Engine.get_meta("barrio","—"),Engine.get_frames_per_second()],16,Color(1,1,1,.75),HORIZONTAL_ALIGNMENT_CENTER,size.x); ops.clear()
-	var l:=[["seguir","Seguir jugando"],["calidad","Calidad: "+["Baja","Media","Alta"][juego.calidad]],["hora","Adelantar 3 horas"],["lluvia","Suelo mojado: "+("sí" if juego.moj_q>.5 else "no")],["reflejos","Reflejos planares: "+("sí" if juego.refl_on else "no")],["pend","Marcar fachadas sin foto: "+("sí" if juego.pend_on else "no")],["ir0","Ir al metro Villa de Vallecas"],["ir1","Ir a Santa Eugenia"],["ir2","Ir al Ensanche"]]
+	draw_rect(Rect2(Vector2.ZERO,size),Color(.02,.02,.04,.78)); txt(Vector2(0,66),"PAUSA",42,AM,HORIZONTAL_ALIGNMENT_CENTER,size.x); txt(Vector2(0,size.y-30),"Barrio real: %s   ·   %d fps"%[Engine.get_meta("barrio","—"),Engine.get_frames_per_second()],16,Color(1,1,1,.75),HORIZONTAL_ALIGNMENT_CENTER,size.x); ops.clear()
+	var l:=[["seguir","Seguir jugando"],["calidad","Calidad: "+["Baja","Media","Alta"][juego.calidad]],["hora","Adelantar 3 horas"],["lluvia","Suelo mojado: "+("sí" if juego.moj_q>.5 else "no")],["reflejos","Reflejos planares: "+("sí" if juego.refl_on else "no")],["pend","Marcar fachadas sin foto: "+("sí" if juego.pend_on else "no")],["poli","Policía: "+("sí" if juego.poli_on else "no, modo libre")],["estre","Quitar estrellas"],["ir0","Ir al metro Villa de Vallecas"],["ir1","Ir a Santa Eugenia"],["ir2","Ir al Ensanche"]]
 	for i in l.size():
-		var r:=Rect2(size.x*.5-(400 if i%2==0 and i<8 else (-10 if i<8 else 195)),92+(i/2)*76,390,62); if i==8: r.position.x=size.x*.5-195
-		draw_rect(r,Color(1,1,1,.16) if juego.sel==i and mando else Color(1,1,1,.07)); draw_rect(r,Color(1,1,1,.25),false,1.5); txt(r.position+Vector2(0,39),l[i][1],20,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,390); ops.append([r,l[i][0]])
-	txt(Vector2(0,size.y-14),"© OpenStreetMap · © Dirección General del Catastro · Poly Haven · MakeHuman",13,Color(.7,.7,.7),HORIZONTAL_ALIGNMENT_CENTER,size.x)
+		var r:=Rect2(size.x*.5-(400 if i%2==0 else -10),84+(i/2)*minf(76,(size.y-134)/6.0),390,minf(62,(size.y-134)/6.0-10)); if i==l.size()-1 and i%2==0: r.position.x=size.x*.5-195
+		draw_rect(r,Color(1,1,1,.16) if juego.sel==i and mando else Color(1,1,1,.07)); draw_rect(r,Color(1,1,1,.25),false,1.5); txt(r.position+Vector2(0,r.size.y*.5+7),l[i][1],20,Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER,390); ops.append([r,l[i][0]])
+	txt(Vector2(0,size.y-8),"© OpenStreetMap · © Dirección General del Catastro · Poly Haven · MakeHuman",13,Color(.7,.7,.7),HORIZONTAL_ALIGNMENT_CENTER,size.x)

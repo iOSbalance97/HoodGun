@@ -16,6 +16,8 @@ func _ready() -> void:
 	elif modo=="tactil": await tactil(); await tactil_coche(); await tactil_mapa()
 	elif modo=="plaza": await plaza()
 	elif modo=="vistas": await vistas()
+	elif modo=="puente": await puente()
+	elif modo=="menu": juego.hud.menu=true; juego.pausa(true); juego.hud.queue_redraw(); await foto("menu"); juego.opcion("estre"); await espera(.3); juego.hud.queue_redraw(); await foto("menu2")
 	elif modo=="apunta": await apunta()
 	elif modo=="patrulla": await patrulla()
 	else: await juega()
@@ -105,3 +107,31 @@ func vistas() -> void:       # VIS="nombre:x,alto,z:x,alto,z;..."
 		for k in juego.ciudad.zonas: if juego.ciudad.zonas[k]!=null: nn+=1
 		pass
 		juego.cam.global_position=p+Vector3(0,Red.alt3(p),0); juego.cam.look_at(o+Vector3(0,Red.alt3(o),0)); await foto(q[0])
+func puente() -> void:       # conducir por encima de una calzada elevada y ver el tráfico subir
+	var red: Red=juego.red; var mej:=-1; var alto:=0.0
+	for i in red.ar.size():
+		if red.ar[i].size()<13 or red.lon[i]<110 or red.ar[i][3]==0: continue
+		var ok:=true; var m:=99.0
+		for k in red.ar[i][12].size():
+			var y=red.ar[i][12][k]
+			if y==null: ok=false; break
+			m=minf(m,y-Red.alt(red.pts[i][k].x,red.pts[i][k].y))
+		if ok and m>alto: alto=m; mej=i
+	print("PUENTE arista ",mej," altura minima ",alto," largo ",red.lon[mej])
+	var q:=red.en(mej,1,6,0); var y0:=red.cota(mej,1,6,q[0]); juego.jug.global_position=Vector3(q[0].x,y0+.6,q[0].y); juego.jug.set_physics_process(false); juego.listo=false
+	for i in 1500: 
+		await espera(.02); juego.jug.global_position=Vector3(q[0].x,y0+.6,q[0].y)
+		if juego.listo: break
+	juego.jug.global_position=Vector3(q[0].x,y0+.6,q[0].y); juego.jug.set_physics_process(true); await espera(.8); print("a pie sobre el puente: ",snappedf(juego.jug.global_position.y-y0,.01))
+	var c: Coche=juego.trafico.nuevo("berlina",Color.RED,0); juego.trafico.sueltos.append(c); c.global_position=Vector3(q[0].x,y0,q[0].y); c.rotation.y=atan2(-q[1].x,-q[1].y); c.suelo_n=y0; juego.jug.global_position=c.global_position+c.global_basis.x*1.6+Vector3(0,.6,0); await espera(.3); juego.subir_bajar(); await espera(.6); print("en coche ",juego.en_coche())
+	juego.hud.botones(); dedo(3,juego.hud.bot.gas[0],true)
+	var peor:=0.0
+	for i in 60:
+		var r: Array=red.cerca(Vector2(juego.foco().x,juego.foco().z),1); if r[0]!=mej: break
+		var o:=red.en(mej,1,r[1]+9,0); var f:=Vector2(-c.global_basis.z.x,-c.global_basis.z.z); var yo:=Vector2(c.global_position.x,c.global_position.z); c.rotation.y+=clampf(wrapf(atan2(-(o[0]-yo).x,-(o[0]-yo).y)-c.rotation.y,-PI,PI),-.12,.12)
+		await espera(.1); peor=maxf(peor,absf(c.global_position.y-red.cota(mej,1,r[1],yo)))
+	dedo(3,juego.hud.bot.gas[0],false); print("diferencia maxima con el tablero ",snappedf(peor,.01)," vel ",snappedf(c.vel*3.6,.1)); var arr:=0; var n:=0
+	for a in juego.trafico.autos:
+		if red.ar[a.a].size()>12: n+=1; var yy:=red.cota(a.a,a.s,a.d,Vector2(a.c.global_position.x,a.c.global_position.z)); if absf(a.c.global_position.y-yy)<.6: arr+=1
+	print("trafico en calzadas elevadas ",n," bien apoyado ",arr)
+	juego.poli_on=true; juego.delito(4); var e1: float=juego.estrellas; juego.opcion("poli"); var e2: float=juego.estrellas; juego.delito(6); print("policia: con ",e1," al quitarla ",e2," tras delinquir ",juego.estrellas); juego.opcion("poli")

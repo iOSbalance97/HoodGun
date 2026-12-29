@@ -34,7 +34,7 @@ func preparar() -> void:
 	hilo.start(bucle)
 	ruido=load("res://texturas/ruido.png")
 	for n in["suelo","muro"]: mat[n]=sm(n,{tc=load("res://texturas/%s_color.jpg"%n),tn=load("res://texturas/%s_normal.jpg"%n),ta=load("res://texturas/%s_arm.jpg"%n),ruido=ruido})
-	mat.techo=mat.suelo.duplicate(); mat.techo.set_shader_parameter("tejado",true); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.pieza=sm("pieza",{ruido=ruido}); mat.detalle=mat.pieza; mat.balcon=mat.pieza; mat.jamba=mat.muro; mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
+	mat.techo=mat.suelo.duplicate(); mat.techo.set_shader_parameter("tejado",true); mat.marca=sm("marca",{ruido=ruido}); mat.valla=sm("valla"); mat.pieza=sm("pieza",{ruido=ruido}); mat.detalle=mat.pieza; mat.balcon=mat.pieza; mat.bionda=mat.pieza; mat.puente=mat.suelo.duplicate(); mat.puente.set_shader_parameter("tejado",true); mat.jamba=mat.muro; mat.agua=sm("agua",{ruido=ruido}); mat.seto=sm("objeto",{modo=4,ruido=ruido})
 	mat.obj=sm("objeto"); mat.toldo=sm("objeto",{modo=1}); mat.contenedor=sm("objeto",{modo=2}); mat.semaforo=sm("objeto",{modo=3}); mat.cocheM=sm("coche",{multi=true})
 	mat.corteza=sm("corteza",{tex=load("res://texturas/corteza_color.jpg")})
 	mat.hojas_arbol=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(1,1,1)}); mat.hojas_pino=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.45,.62,.42)}); mat.hojas_cipres=sm("hojas",{tex=load("res://texturas/hojas.png"),tinte=Vector3(.38,.5,.34)})
@@ -110,7 +110,7 @@ func leer(k: Vector2i, ruta: String) -> void:
 		if s[0]=="foto": a[Mesh.ARRAY_CUSTOM0]=b.slice(o,o+nv*8).to_float32_array(); o+=nv*8
 		if ni==0: continue
 		ms.append([s[0],a])
-		if s[0] in["suelo","muro","foto","techo","valla","seto","agua"]:
+		if s[0] in["suelo","muro","foto","techo","valla","seto","agua","puente","bionda"]:
 			var vv: PackedVector3Array=a[Mesh.ARRAY_VERTEX]; var ix: PackedInt32Array=a[Mesh.ARRAY_INDEX]
 			var c2:=PackedVector3Array(); c2.resize(ix.size())
 			for i in ix.size(): c2[i]=vv[ix[i]]
@@ -164,10 +164,10 @@ func montar(l: Dictionary) -> void:
 		suelos.append(weakref(ml.suelo))
 	var n:=Node3D.new(); add_child(n); var z:={nodo=n,cuerpo=null,caras=l.caras,forma=l.forma,postes=[],mm={},ml=ml,hd=l.hd,pide=false}
 	for s in l.ms:
-		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,s[1],[],{},(Mesh.ARRAY_CUSTOM_RG_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if s[0]=="foto" else 0); am.surface_set_material(0,ml.get(s[0],mat.get(s[0],mat.muro))); var i:=MeshInstance3D.new(); i.mesh=am; i.layers=3 if s[0] in["muro","foto","pieza","balcon","techo"] else 1
-		i.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s[0] in["muro","foto","balcon","techo","seto"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(i)
+		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,s[1],[],{},(Mesh.ARRAY_CUSTOM_RG_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if s[0]=="foto" else 0); am.surface_set_material(0,ml.get(s[0],mat.get(s[0],mat.muro))); var i:=MeshInstance3D.new(); i.mesh=am; i.layers=3 if s[0] in["muro","foto","pieza","balcon","techo","puente","bionda"] else 1
+		i.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s[0] in["muro","foto","balcon","techo","seto","puente"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(i)
 		if s[0] in["detalle","jamba"]: i.visibility_range_end=270.0
-		elif s[0]=="balcon": i.visibility_range_end=430.0
+		elif s[0] in["balcon","bionda"]: i.visibility_range_end=430.0
 	for q in l.mm:
 		if l.mm[q]==null: continue
 		var base:=q as String
@@ -204,6 +204,8 @@ const COLR:={pharmacy=Color(.02,.42,.13),supermarket=Color(.75,.05,.05),bank=Col
 func rotulo(n: Node3D, r: Array) -> void:
 	var t:=String(r[1]); if t=="": return
 	var k:=Node3D.new(); k.position=Vector3(r[2],r[3],r[4]); k.rotation.y=r[5]; n.add_child(k)
+	if r[0]=="portico": portico(k,t); return
+	if r[0]=="vel": velocidad(k,t); return
 	var an:=clampf(t.length()*.2+.5,1.6,5.4); var chico: bool=r[0] in["bus","metro"]
 	var col: Color=COLR.get(r[0],Color.from_hsv(fmod(t.hash()*.0001,1.0),.55,.22))
 	if not chico:
@@ -214,6 +216,35 @@ func rotulo(n: Node3D, r: Array) -> void:
 	if r[0]=="pharmacy":
 		for s in[Vector3(.9,.28,.16),Vector3(.28,.9,.16)]:
 			var b:=MeshInstance3D.new(); var bm:=BoxMesh.new(); bm.size=s; b.mesh=bm; var m:=StandardMaterial3D.new(); m.albedo_color=Color(0,.5,.12); m.emission_enabled=true; m.emission=Color(.05,1,.25); m.emission_energy_multiplier=2.5; b.material_override=m; b.position=Vector3(0,1.1,.5); b.rotation.y=PI/2; b.layers=3; b.visibility_range_end=250; k.add_child(b)
+static var _gris: StandardMaterial3D; static var _azul: StandardMaterial3D; static var _blan: StandardMaterial3D; static var _rojo: StandardMaterial3D
+static func liso(c: Color, me:=0.0, em:=0.0) -> StandardMaterial3D:
+	var m:=StandardMaterial3D.new(); m.albedo_color=c; m.metallic=me; m.roughness=.45
+	if em>0: m.emission_enabled=true; m.emission=c; m.emission_energy_multiplier=em
+	return m
+func bloque(k: Node3D, t: Vector3, p: Vector3, m: Material, ver: float) -> void:
+	var b:=MeshInstance3D.new(); var bm:=BoxMesh.new(); bm.size=t; b.mesh=bm; b.material_override=m; b.position=p; b.layers=3; b.visibility_range_end=ver; k.add_child(b)
+func texto(k: Node3D, t: String, p: Vector3, alto: float, ancho: float, col: Color, ver: float) -> void:
+	var l:=Label3D.new(); l.text=t; l.font_size=64; l.outline_size=0; l.modulate=col; l.position=p; l.layers=3; l.double_sided=false; l.visibility_range_end=ver; l.pixel_size=alto/64.0
+	var f:=ThemeDB.fallback_font; var w:=0.0
+	for q in t.split("\n"): w=maxf(w,f.get_string_size(q,HORIZONTAL_ALIGNMENT_LEFT,-1,64).x)
+	if w*l.pixel_size>ancho: l.pixel_size=ancho/w
+	k.add_child(l)
+## Banderola de autovía: poste a la derecha y panel azul sobre los carriles, con destino y número de salida reales
+func portico(k: Node3D, t: String) -> void:
+	if _gris==null: _gris=liso(Color(.42,.44,.46),.6); _azul=liso(Color(.0,.09,.42),0,.25); _blan=liso(Color(.85,.85,.85),0,.2); _rojo=liso(Color(.7,.02,.02),0,.2)
+	var q:=t.split("|"); var ls:=q[2].split("\n"); var h:=.75+ls.size()*.62+(.6 if q[1]!="" else 0.0); var y:=6.0+h*.5
+	bloque(k,Vector3(.34,7.6,.34),Vector3(0,3.8,0),_gris,420); bloque(k,Vector3(7.2,.26,.26),Vector3(-3.5,6.5,0),_gris,420); bloque(k,Vector3(7.2,.2,.2),Vector3(-3.5,7.4,0),_gris,420)
+	bloque(k,Vector3(5.5,h+.16,.06),Vector3(-4.1,y,.2),_blan,420); bloque(k,Vector3(5.36,h,.08),Vector3(-4.1,y,.21),_azul,420)
+	var yy:=y+h*.5-.42
+	if q[1]!="": texto(k,q[1],Vector3(-4.1,yy,.27),.42,5.0,Color(1,.86,.25),300); yy-=.6
+	for l in ls: texto(k,l,Vector3(-4.1,yy,.27),.46,5.0,Color.WHITE,300); yy-=.62
+	if q[0]!="": bloque(k,Vector3(1.9,.62,.08),Vector3(-2.3,y+h*.5+.4,.21),_azul,420); texto(k,"Salida "+q[0],Vector3(-2.3,y+h*.5+.4,.27),.34,1.75,Color.WHITE,260)
+func velocidad(k: Node3D, t: String) -> void:
+	if _gris==null: portico(Node3D.new(),"||x")
+	bloque(k,Vector3(.09,2.9,.09),Vector3(0,1.45,0),_gris,160)
+	for q in[[.45,_rojo,.05],[.35,_blan,.065]]:
+		var b:=MeshInstance3D.new(); var c:=CylinderMesh.new(); c.top_radius=q[0]; c.bottom_radius=q[0]; c.height=.03; c.radial_segments=24; c.rings=1; b.mesh=c; b.material_override=q[1]; b.rotation.x=PI/2; b.position=Vector3(0,2.65,q[2]); b.layers=3; b.visibility_range_end=200; k.add_child(b)
+	texto(k,t,Vector3(0,2.65,.09),.36,.52,Color(.02,.02,.02),120)
 ## Coche aparcado más cercano: devuelve [zona, clave, índice, transform, color] o []
 func aparcado(p: Vector3, r: float) -> Array:
 	var c:=Vector2i(floori(p.x/T),floori(p.z/T)); var m:=r; var o:=[]

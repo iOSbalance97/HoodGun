@@ -29,7 +29,7 @@ void fragment(){
 	if(con_cenital>.5&&wn.y>.3){vec4 q=texture(cenital,(wp.xz-origen)/200.);float k=tejado?1.:smoothstep(.12,.7,q.a)*(l==3?.5*smoothstep(15.,70.,length(wp-CAMERA_POSITION_WORLD)):1.)*(l==0?mix(.4,1.,smoothstep(12.,60.,length(wp-CAMERA_POSITION_WORLD))):1.);
 		vec3 g=mix(vec3(1.),texture(tc,u).rgb/max(textureLod(tc,u,8.).rgb,vec3(.04)),.55*clamp(1.-length(wp-CAMERA_POSITION_WORLD)/30.,0.,1.));
 		vec3 fo=pow(q.rgb,vec3(1.25))*g*(tejado?.85:.74);if(!tejado)fo=fo/(1.+fo*1.1)*vec3(1.04,1.,.93);a=mix(a,min(fo,vec3(.6)),k);}
-	if(l==3&&!tejado){float lg=dot(a,vec3(.3,.59,.11));a=mix(a,lg*mix(vec3(.62,.98,.30),vec3(.92,1.02,.42),smoothstep(.42,.75,mac.r))*mix(.7,1.05,med.r),.86);}
+	if(l==3&&!tejado){float lg=dot(a,vec3(.3,.59,.11));lg=mix(lg,.115,.45)*.92;a=mix(a,lg*mix(vec3(.62,.98,.30),vec3(.92,1.02,.42),smoothstep(.42,.75,mac.r))*mix(.7,1.05,med.r),.86);}
 	if(!(tejado&&l==0)&&wn.y>.35){float lu=dot(a,vec3(.3,.59,.11));a*=min(1.,(.27+max(lu-.27,0.)*.3)/max(lu,.01));}
 	vec3 N=normalize(T*nm.x*.9+Bi*nm.y*.9+wn*max(nm.z,.2)); vec3 emi=vec3(0);
 	if(wn.y>.9&&mojado>.01&&!tejado){
@@ -43,6 +43,6 @@ void fragment(){
 			vec3 rf=texture(reflejo,s).rgb;float k=fr*(ch+hum*.16)*(1.-smoothstep(.25,1.1,abs(wp.y-plano)));emi=rf*k;a*=1.-k;
 		}
 	}
-	ALBEDO=a;ROUGHNESS=ru;AO=arm.r;METALLIC=0.;SPECULAR=.4;EMISSION=emi;
+	ALBEDO=a;ROUGHNESS=l==3?1.:ru;AO=arm.r;METALLIC=0.;SPECULAR=l==3?.05:.4;EMISSION=emi;
 	NORMAL=normalize((VIEW_MATRIX*vec4(N,0.)).xyz);
 }

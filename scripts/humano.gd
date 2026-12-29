@@ -5,7 +5,7 @@ const HU:=["root","spine04","spine02","neck01","head","clavicle_L","upperarm01_L
 const PA:=[-1,0,1,2,3,2,5,6,7,2,9,10,11,0,13,14,0,16,17]
 const QUIETOS:=["quieto","habla","cruzado","telefono","niega","come","apunta","dispara","recarga"]
 const NB:=19; const ARR:=[2,3,4,5,6,7,8,9,10,11,12]     # huesos de cintura para arriba
-const VEL:={anda=1.15,pasea=1.2,trota=3.1,corre=5.7,carga=.75}
+const VEL:={anda=1.15,pasea=1.2,trota=2.8,corre=5.7,carga=.75}
 static var clips:={}; static var datos: PackedByteArray; static var ini:=0; static var dirs:={}; static var hechos:={}; static var ejes:={}
 var nom_m:=""; var reposo: Vector3; var ib: PackedInt32Array=[]; var pose: Array[Quaternion]=[]; var foto: Array[Quaternion]=[]; var cad:=Vector3.ZERO; var cad_f:=Vector3.ZERO
 var base:="quieto"; var t:=0.0; var fun:=1.0; var alto:=""; var alto_t:=0.0; var alto_v:=1.0; var alto_k:=0.0; var todo:=""; var todo_t:=0.0; var postura:="quieto"; var puno:=0

@@ -17,6 +17,7 @@ func _ready() -> void:
 	elif modo=="plaza": await plaza()
 	elif modo=="vistas": await vistas()
 	elif modo=="pantalla": await pantalla()
+	elif modo=="sube": await sube()
 	elif modo=="gente": await vecinos()
 	elif modo=="puente": await puente()
 	elif modo=="menu": juego.hud.menu=true; juego.pausa(true); juego.hud.queue_redraw(); await foto("menu"); juego.opcion("estre"); await espera(.3); juego.hud.queue_redraw(); await foto("menu2")
@@ -42,7 +43,7 @@ func juega() -> void:
 	juego.guion={}; print("trafico ",juego.trafico.autos.size()," gente ",juego.gente.lista.size())
 	await espera(1)
 	var a: Array=juego.ciudad.aparcado(juego.foco(),200); if a.size(): juego.jug.global_position=a[3].origin+Vector3(0,.5,0)+a[3].basis.x*1.7
-	await espera(.4); juego.subir_bajar(); print("EN COCHE ",juego.en_coche()); await espera(.3); await foto("j2")
+	await espera(.4); juego.subir_bajar(); await espera(6); print("EN COCHE ",juego.en_coche()); await espera(.3); await foto("j2")
 	if juego.en_coche():
 		var e: Array=juego.red.cerca(Vector2(juego.foco().x,juego.foco().z),2); var q: Array=juego.red.en(e[0],1,e[1],0); juego.coche.global_position=Vector3(q[0].x,Red.alt(q[0].x,q[0].y)+.3,q[0].y); juego.coche.rotation.y=atan2(-q[1].x,-q[1].y)
 		j=juego.foco(); juego.guion={gas=1.0}; await espera(3); print("KMH ",juego.coche.vel*3.6," recorrido ",j.distance_to(juego.foco())," vida ",juego.coche.vida); await foto("j3"); juego.guion={gas=.6,dir=.7}; await espera(3); print("giro vel ",juego.coche.vel," vida ",juego.coche.vida); juego.guion={freno=1.0}; await espera(3); juego.guion={}
@@ -78,7 +79,7 @@ func tactil() -> void:
 	b=juego.hud.ops[0][0].get_center() if juego.hud.ops.size() else Vector2(s.x*.5-205,123); dedo(2,b,true); await espera(.1); dedo(2,b,false); await espera(.2); print("menu cerrado ",not juego.hud.menu)
 func tactil_coche() -> void:
 	var a: Array=juego.ciudad.aparcado(juego.foco(),200); juego.jug.global_position=a[3].origin+Vector3(0,.5,0)+a[3].basis.x*1.7; await espera(.6)
-	juego.hud.botones(); var b: Vector2=juego.hud.bot.coche[0]; dedo(3,b,true); await espera(.1); dedo(3,b,false); await espera(.3); print("sube ",juego.en_coche()); juego.hud.botones()
+	juego.hud.botones(); var b: Vector2=juego.hud.bot.coche[0]; dedo(3,b,true); await espera(.1); dedo(3,b,false); await espera(7); print("sube ",juego.en_coche()); juego.hud.botones()
 	var e: Array=juego.red.cerca(Vector2(juego.foco().x,juego.foco().z),2); var q: Array=juego.red.en(e[0],1,e[1],0); juego.coche.global_position=Vector3(q[0].x,0,q[0].y); juego.coche.rotation.y=atan2(-q[1].x,-q[1].y)
 	var p: Vector3=juego.foco(); b=juego.hud.bot.gas[0]; dedo(3,b,true); await espera(1.5); var o:=Vector2(130,juego.hud.size.y-110); dedo(4,o,true); await espera(.05); arrastra(4,o,o+Vector2(50,0)); await espera(.4); print("gas ",juego.ent.gas," dir ",juego.ent.dir," recorre ",p.distance_to(juego.foco())); dedo(3,b,false); dedo(4,o,false); await espera(.2); print("suelta gas ",juego.ent.gas," dir ",juego.ent.dir)
 func tactil_mapa() -> void:
@@ -154,3 +155,19 @@ func vecinos() -> void:       # posturas y golpes de la gente en la plaza
 		if i==6: n.apunta=1; n.animar(.03,0)
 	juego.cam_y=0; juego.cam_x=-.08; await espera(.6); await foto("g0")
 	juego.guion={mov=Vector2(0,-1),corre=true}; await espera(1.5); await foto("g1"); juego.guion={}
+
+func sube() -> void:       # secuencia de entrar y salir, fotograma a fotograma
+	juego.hora=15; await espera(1); var t: String=OS.get_environment("CO") if OS.has_environment("CO") else "berlina"; var c=juego.trafico.nuevo(t,Color(.75,.2,.05),0); var f: Vector3=juego.foco()+Vector3(0,0,-5); f.y=Red.alt(f.x,f.z)+.14; c.global_position=f
+	if not OS.has_environment("ROBA"): juego.trafico.sueltos.append(c)
+	juego.jug.global_position=f+Vector3(-2.2,.2,2.6); juego.cam_y=-1.9; juego.cam_x=-.12; await espera(.5); juego.subir_bajar(); juego.set_physics_process(false); var n:=0
+	for i in 260:
+		if juego.acto.is_empty(): break
+		juego.paso_acto(1.0/60)
+		if i%2==0: await get_tree().physics_frame
+		if not juego.acto.get("anda",false) and juego.acto.size() and int(juego.acto.t*60)%24==12 and n<6: await foto("s%d"%n); n+=1
+	print("DENTRO ",juego.en_coche()); juego.subir_bajar(); n=0
+	for i in 200:
+		if juego.acto.is_empty(): break
+		juego.paso_acto(1.0/60)
+		if int(juego.acto.get("t",0)*60)%36==18 and n<4: await foto("t%d"%n); n+=1
+	print("FUERA ",not juego.en_coche()," y ",juego.jug.global_position.y-Red.alt3(juego.jug.global_position)); juego.set_physics_process(true)

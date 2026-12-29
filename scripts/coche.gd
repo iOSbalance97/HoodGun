@@ -36,6 +36,23 @@ func crear(t: String, c: Color, k: int, ci: Ciudad, j) -> Coche:
 func alto() -> float: return {compacto=1.46,berlina=1.45,todocamino=1.67,furgoneta=1.94,familiar=1.48,deportivo=1.29}[tipo]
 func techo(s: Vector3, c: Color, e: float) -> void:
 	var m:=MeshInstance3D.new(); var b:=BoxMesh.new(); b.size=s; m.mesh=b; var sm:=StandardMaterial3D.new(); sm.albedo_color=c*.3; sm.emission_enabled=true; sm.emission=c; sm.emission_energy_multiplier=e; m.material_override=sm; m.position=Vector3(0,alto()+.06,.1); cuerpo.add_child(m)
+## Puerta del conductor: se recorta de la propia carrocería y gira sobre su bisagra. a: 0 cerrada, 1 abierta
+const PUERTA:={compacto=[1.33,2.68,.33,1.35],berlina=[1.40,2.94,.33,1.33],familiar=[1.38,2.88,.33,1.355],todocamino=[1.41,2.66,.47,1.555],furgoneta=[1.38,2.45,.36,1.80],deportivo=[1.40,3.00,.265,1.075]}
+var hoja: Node3D=null; var hueco: Node3D=null
+func puerta(a: float) -> void:
+	if a<=.01:
+		if hoja: hoja.queue_free(); hoja=null; hueco.queue_free(); hueco=null; caja.set_instance_shader_parameter("puerta",Vector4())
+		return
+	var P: Array=PUERTA[tipo]; var z0: float=P[0]-larg/2
+	if hoja==null:
+		caja.set_instance_shader_parameter("puerta",Vector4(P[3],z0,P[1]-larg/2,P[2])); hoja=Node3D.new(); hoja.position=Vector3(-anc/2+.04,0,z0); cuerpo.add_child(hoja)
+		var m:=MeshInstance3D.new(); m.mesh=caja.mesh; m.material_override=caja.material_override; m.layers=3; m.position=-hoja.position; hoja.add_child(m); m.set_instance_shader_parameter("pintura",caja.get_instance_shader_parameter("pintura")); m.set_instance_shader_parameter("puerta",Vector4(-P[3],z0,P[1]-larg/2,P[2]))
+		hueco=Node3D.new(); cuerpo.add_child(hueco); var sm:=StandardMaterial3D.new(); sm.albedo_color=Color(.055,.053,.055); sm.roughness=.85; var s:=asiento(); var top: float=P[3]
+		for q in[[Vector3(.50,.16,.52),Vector3(s.x,s.y-.10,s.z),0.0],[Vector3(.48,.56,.13),Vector3(s.x,s.y+.24,s.z+.29),.20],[Vector3(.26,.15,.09),Vector3(s.x,minf(s.y+.60,top-.12),s.z+.40),.15],[Vector3(anc-.3,.26,.34),Vector3(0,s.y+.27,z0+.22),0.0],[Vector3(anc-.3,.05,1.9),Vector3(0,.27,s.z-.1),0.0]]:
+			var b:=MeshInstance3D.new(); var bm:=BoxMesh.new(); bm.size=q[0]; b.mesh=bm; b.material_override=sm; b.position=q[1]; b.rotation.x=q[2]; b.layers=3; hueco.add_child(b)
+		var v:=MeshInstance3D.new(); var tm:=TorusMesh.new(); tm.inner_radius=.155; tm.outer_radius=.185; tm.rings=20; tm.ring_segments=8; v.mesh=tm; v.material_override=sm; v.position=Vector3(s.x,s.y+.36,z0+.47); v.rotation.x=1.15; v.layers=3; hueco.add_child(v)
+	hoja.rotation.y=-1.15*a
+func asiento() -> Vector3: return Vector3(-.38,{compacto=.52,berlina=.50,familiar=.51,todocamino=.68,furgoneta=.78,deportivo=.38}[tipo],PUERTA[tipo][1]-larg/2-.42)
 func luces(f: float, fr: float) -> void: caja.set_instance_shader_parameter("luces",Vector4(f,fr,clase,1.0-vida/100.0))
 func sonido(n: String, bucle: bool, db: float) -> AudioStreamPlayer3D:
 	var a:=AudioStreamPlayer3D.new(); a.stream=Sonido.de(n,bucle); a.volume_db=db; a.unit_size=7; a.max_distance=90; add_child(a); return a

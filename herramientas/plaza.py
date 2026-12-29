@@ -556,7 +556,7 @@ def fachada_sitio(z,j,H,off):
         for q in range(n): hueco(m,r[0]+(r[1]-r[0])*q/n,r[0]+(r[1]-r[0])*(q+1)/n,r[2],r[3],s,1,rng.random(),rng.choice([0,0,.4]) if tipo=='cinta' else 0,fo=fo)
         return n
     if main:
-        e0,e1=xe-ew/2,xe+ew/2;ho.append((e0,e1,g0,g0+eh));hueco(m,e0,e1,g0,g0+eh,s,7,.62,fo=.6);m.caja(e0-.5,e1+.5,g0+eh+.05,g0+eh+.42,0,2.2,c2,'pieza')
+        e0,e1=xe-ew/2,xe+ew/2;ho.append((e0,e1,g0,g0+eh));hueco(m,e0,e1,g0,g0+eh,s,7 if k in('super','muebles','centro','mercado') else 9,.62,fo=.6);m.caja(e0-.5,e1+.5,g0+eh+.05,g0+eh+.42,0,2.2,c2,'pieza')
         for x in(e0-.35,e1+.35): m.caja(x-.09,x+.09,g0-.4,g0+eh+.05,1.95,2.13,bl,'pieza',bajo=False)
         m.frente('pieza',e0-.5,e1+.5,g0+eh+.06,g0+eh+.12,2.215,(8.5,100.),neon(c2))
     lib=[(.5,xe-ew/2-.6),(xe+ew/2+.6,L-.5)] if main else [(.5,L-.5)]

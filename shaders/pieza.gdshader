@@ -22,6 +22,16 @@ void fragment(){int t=int(d.x);float s=fract(d.x);vec2 tam=vec2(floor(d.y)/100.,
  else if(t==4){float r=step(.5,fract(m.x/.34));c*=mix(1.,s<.45?1.55:1.,r)*mix(.85,1.08,man);ru=.95;sp=.1;BACKLIGHT=c*.5;}
  else if(t==5){float mar=max(borde(m,tam,.07),1.-step(.035,abs(m.x-tam.x*.5)));float bar=1.-step(.09,abs(fract(m.x/.14)-.5));float sup=step(tam.y-.55,m.y);if(mar>.5||(bar>.5&&sup<.5)){c*=1.6;ru=.35;me=.6;}else{c=vec3(.03,.035,.04);ru=.06;sp=.8;e=vec3(1.,.8,.55)*noche*.5;}}
  else if(t==6){float y=fract(m.y/.095);c*=mix(mix(.55,1.05,y),.82,lej)*mix(.8,1.1,man);ru=.45;me=.55;n=normalize(NORMAL+(VIEW_MATRIX*vec4(0.,(y-.5)*1.1*(1.-lej),0.,0.)).xyz);}
+ else if(t==9){   // vestíbulo de edificio público: puertas de cristal, mostrador y luces
+  float an=max(1.1,tam.x/max(1.,floor(tam.x/1.25)));float mar=max(borde(m,tam,.07),1.-step(.03,abs(mod(m.x+an*.5,an)-an*.5)));mar=max(mar,(1.-step(.025,abs(m.y-2.25))));
+  if(mar>.5){c=vec3(.40,.42,.44);ru=.3;me=.7;}
+  else{vec3 V=(INV_VIEW_MATRIX*vec4(VIEW,0.)).xyz;vec3 Tg=vec3(wn.z,0.,-wn.x);float vn=max(dot(V,wn),.25);vec2 q=m-vec2(dot(V,Tg),V.y)/vn*3.2;
+   float te=tam.y-.05;c=vec3(.52,.53,.52)*mix(.55,1.,clamp(q.y/te,0.,1.));
+   if(q.y<.0){vec2 pq=vec2(q.x,q.y*3.);float aj=step(.5,fract(pq.x/1.2))+step(.5,fract(pq.y/1.2));c=mix(vec3(.30,.29,.27),vec3(.36,.35,.33),mod(aj,2.));}
+   else if(q.y>te){float lz=step(.55,fract(q.x/1.6))*step(.4,fract((q.y-te)/.5));c=mix(vec3(.42),vec3(1.5,1.45,1.3),lz);}
+   else{float mo=step(q.y,1.05)*step(abs(q.x-tam.x*.5),tam.x*.24);c=mix(c,vec3(.24,.16,.10)*(q.y>.98?1.7:1.),mo);float pa=step(1.35,q.y)*step(q.y,2.0)*step(abs(q.x-tam.x*.5),tam.x*.12);c=mix(c,vec3(.10,.22,.42),pa);
+     float pt=step(q.y,2.05)*step(abs(abs(q.x-tam.x*.5)-tam.x*.40),.45);c=mix(c,vec3(.20,.21,.23),pt);}
+   c*=.42;ru=.05;sp=.6;e=c*vec3(1.,.96,.88)*(.45+noche*1.6);}}
  else if(t==8){c=COLOR.rgb*2.;ru=.4;e=c*(.55+noche*3.2);}
  else{   // escaparate: cristal con género dentro, techo encendido y puerta
   float an=max(1.4,tam.x/max(1.,floor(tam.x/1.5)));float mar=max(borde(m,tam,.06),1.-step(.025,abs(mod(m.x+an*.5,an)-an*.5)));mar=max(mar,step(m.y,.10));

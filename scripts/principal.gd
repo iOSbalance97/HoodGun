@@ -97,7 +97,8 @@ func _physics_process(dt: float) -> void:
 		coche.gas=ent.gas; coche.freno=ent.freno; coche.dir=ent.dir; coche.mano=ent.mano; coche.conducir(dt); jug.global_position=coche.global_position+Vector3(0,.2,0)
 		if absf(coche.vel)>3: gente.atropello(coche.global_position,-coche.global_basis.z*signf(coche.vel),absf(coche.vel),coche.anc,coche.larg)
 	else:
-		jug.andar(dt)
+		if acto.size(): paso_acto(dt)
+		else: jug.andar(dt)
 		for a in trafico.autos:
 			if absf(a.v)+absf(a.c.vel)*float(a.pol)>5 and a.c.global_position.distance_to(jug.global_position)<2.4 and (jug.global_position-a.c.global_position).normalized().dot(-a.c.global_basis.z)>.4: hiere(18); jug.velocity=-a.c.global_basis.z*6+Vector3(0,3,0); jug.global_position.y+=.2; a.par=2
 	cnt+=1
@@ -193,20 +194,70 @@ func viaja(p: Vector3) -> void:
 	if coche: subir_bajar(true)
 	jug.global_position=acera(p); jug.velocity=Vector3.ZERO; listo=false; estrellas=0; calor=0
 func destino(p: Vector2, n:="") -> void: meta_n=n; meta=p; camino=red.ruta(Vector2(foco().x,foco().z),p); hud.aviso("Destino marcado",1.5)
+var acto:={}      # subida o bajada en marcha
 func subir_bajar(forzar:=false) -> void:
 	if muerto_t>0: return
+	if acto.size():
+		if forzar: acaba_acto()
+		else: return
 	if coche:
 		if absf(coche.vel)>9 and not forzar: return
-		var c:=coche; var w:=c.to_global(Vector3(-c.anc/2-.55,.3,0)); if pared(c.global_position+Vector3(0,1,0),w-c.global_position): w=c.to_global(Vector3(c.anc/2+.55,.3,0))
-		c.vaciar(); c.vel=0; if not trafico.sueltos.has(c): trafico.sueltos.append(c)
-		coche=null; jug.coche=null; jug.global_position=w; jug.velocity=Vector3.ZERO; jug.collision_layer=2; jug.visible=true; jug.cuerpo.rotation.y=c.rotation.y; Sonido.suena(self,"puerta",w,-4); return
+		var c:=coche; var w:=c.to_global(Vector3(-c.anc/2-.72,.3,.1)); var izq:=not pared(c.global_position+Vector3(0,1,0),w-c.global_position)
+		if not izq: w=c.to_global(Vector3(c.anc/2+.55,.3,0))
+		c.vaciar(); if not trafico.sueltos.has(c): trafico.sueltos.append(c)
+		var v:=c.vel; c.vel=0; coche=null; jug.coche=null; jug.velocity=Vector3.ZERO; jug.visible=true; jug.cuerpo.rotation.y=c.rotation.y
+		if forzar or not izq or absf(v)>4 or c.quemado: jug.collision_layer=2; jug.global_position=w; Sonido.suena(self,"puerta",w,-4); return
+		w.y=Red.alt3(w); var r:=rayo(w+Vector3(0,1.2,0),w-Vector3(0,.6,0)); if r: w.y=r.position.y
+		jug.global_position=c.to_global(silla(c)); jug.cuerpo.entero("sale"); jug.cuerpo.todo_t=-.45; jug.cuerpo.fun=1; acto={c=c,t=0.0,baja=true,fuera=w}; Sonido.suena(self,"puerta",c.global_position,-4); return
 	var c:=trafico.cercano(jug.global_position,3.6); var ap:=ciudad.aparcado(jug.global_position,3.6)
 	if c==null and ap.is_empty(): return
+	var echa:=false
 	if c==null or (ap.size() and ap[3].origin.distance_to(jug.global_position)<c.global_position.distance_to(jug.global_position)):
 		ciudad.quitar(ap); c=trafico.nuevo(Ciudad.COCHES[int(String(ap[1]).substr(5))],Color(ap[4].r,ap[4].g,ap[4].b),0); c.global_transform=Transform3D(Basis(Vector3.UP,atan2(ap[3].basis.z.x,ap[3].basis.z.z)),ap[3].origin); trafico.sueltos.append(c); if testigos(18): delito(.6)
 	elif not trafico.sueltos.has(c):
-		var pol:=c.clase==2; trafico.sacar(c); c.sirena(false); var h:=gente.toma("hombre"); h.azar(); h.global_position=c.to_global(Vector3(-c.anc/2-1.0,.14,.3)); var p:=gente.base(h,"hombre"); p.a=0;p.huye=12.0; gente.lista.append(p); delito(2.2 if pol else 1.0)
-	coche=c; jug.coche=c; c.empuje=Vector3.ZERO; c.ocupar(jug); jug.visible=false; jug.collision_layer=0; Sonido.suena(self,"puerta",c.global_position,-4); cam_quieta=0
+		var pol:=c.clase==2; trafico.sacar(c); c.sirena(false); c.empuje=Vector3.ZERO; echa=true; delito(2.2 if pol else 1.0)
+	var l:=c.to_local(jug.global_position); var P:=c.to_global(Vector3(-c.anc/2-.62,.4,Coche.PUERTA[c.tipo][1]-c.larg/2-.12)); acto={c=c,t=0.0,baja=false,anda=true,esp=0.0,echa=echa,pasos=[P]}
+	if pared(c.global_position+Vector3(0,1,0),P-c.global_position): dentro(c); return      # no cabe la puerta: se sube sin más
+	if l.x>-c.anc/2+.1:      # está al otro lado: rodea el coche por el extremo más cercano
+		var s:=-1.0 if l.z<0 else 1.0; acto.pasos=[c.to_global(Vector3(-c.anc/2-.5,.4,s*(c.larg/2+.55))),P]
+		if l.x>c.anc/2-.1: acto.pasos.push_front(c.to_global(Vector3(c.anc/2+.4,.4,s*(c.larg/2+.55))))
+	jug.arma=false; jug.cuerpo.arma.visible=false; jug.cuerpo.apunta=0
+## Punto (en el coche) donde va el cuerpo sentado al volante
+func silla(c: Coche) -> Vector3: var a:=c.asiento(); return Vector3(a.x,a.y-.56,a.z-.33)
+func dentro(c: Coche) -> void:
+	acto={}; c.puerta(0); coche=c; jug.coche=c; c.empuje=Vector3.ZERO; c.ocupar(jug); jug.cuerpo.entero(""); jug.cuerpo.position=Vector3.ZERO; jug.visible=false; jug.collision_layer=0; Sonido.suena(self,"puerta",c.global_position,-4); cam_quieta=0
+func acaba_acto() -> void:
+	var a:=acto; acto={}; jug.cuerpo.entero(""); jug.collision_layer=2; jug.velocity=Vector3.ZERO
+	if is_instance_valid(a.c): a.c.puerta(0)
+	if a.baja: jug.global_position=a.fuera
+	elif jug.global_position.y<Red.alt3(jug.global_position): jug.global_position.y=Red.alt3(jug.global_position)+.3
+func paso_acto(dt: float) -> void:
+	var c: Coche=acto.c if is_instance_valid(acto.c) else null; var h: Humano=jug.cuerpo
+	if c==null or c.quemado: acaba_acto(); return
+	if acto.baja:
+		acto.t+=dt; var t: float=acto.t; c.puerta(smoothstep(0,.45,t)*(1.0-smoothstep(1.55,1.95,t))); var k:=smoothstep(.50,1.35,t)
+		jug.global_position=c.to_global(silla(c)).lerp(acto.fuera,k); h.rotation.y=c.rotation.y+sin(k*PI)*1.0; h.animar(dt,0)
+		if t>1.45 and h.todo=="sale": h.entero("")
+		if t>=1.95: Sonido.suena(self,"puerta",c.global_position,-4); acaba_acto()
+		return
+	if acto.anda:
+		acto.esp+=dt; var P: Vector3=acto.pasos[0]; var d:=P-jug.global_position; d.y=0
+		if d.length()<.22 or acto.esp>3.2:
+			acto.pasos.pop_front(); if acto.esp>3.2: acto.pasos.clear()
+			if acto.pasos.is_empty(): acto.anda=false; acto.t=0.0; acto.de=jug.global_position; acto.gi=h.rotation.y; h.gesto("usa",2.4); h.alto_t=.35
+			return
+		var v:=d.normalized()*minf(3.6,1.2+d.length()*3.0); jug.velocity=Vector3(v.x,jug.velocity.y-18*dt if not jug.is_on_floor() else -1.0,v.z); jug.move_and_slide(); h.rotation.y=lerp_angle(h.rotation.y,atan2(-d.x,-d.z),minf(1,dt*12)); h.animar(dt,Vector2(jug.velocity.x,jug.velocity.z).length()); return
+	acto.t+=dt; var t: float=acto.t; var cara:=c.rotation.y-PI/2; jug.velocity=Vector3.ZERO; jug.collision_layer=0
+	c.puerta(smoothstep(.28,.70,t)*(1.0-smoothstep(2.05,2.45,t)))
+	if t>.28 and not acto.get("son",false): acto.son=true; Sonido.suena(self,"puerta",c.global_position,-4)
+	if acto.echa and t>.62:      # saca al conductor y lo tira al suelo
+		acto.echa=false; var n:=gente.toma("hombre"); n.azar(); n.global_position=c.to_global(Vector3(-c.anc/2-1.15,.2,.9)); n.rotation.y=c.rotation.y+PI/2; var p:=gente.base(n,"hombre"); p.a=0; p.cae=3.0; p.vel=-c.global_basis.x*2.6+Vector3(0,1.2,0); gente.lista.append(p); Sonido.suena(self,"golpe",n.global_position,-4)
+	var e:=.95 if t<.95 else t
+	if t<.95: h.rotation.y=lerp_angle(acto.gi,cara,smoothstep(0,.35,t)); h.animar(dt,0)
+	else:
+		if h.todo!="siente": h.entero("siente")
+		var k:=smoothstep(.95,1.95,e); var m:=c.to_global(Vector3(-c.anc/2-.30,.10,silla(c).z)); var s:=c.to_global(silla(c)); var a: Vector3=acto.de; jug.global_position=a.lerp(m,k).lerp(m.lerp(s,k),k); h.rotation.y=lerp_angle(cara,c.rotation.y,smoothstep(1.0,1.6,t)); h.animar(dt*1.25,0)
+	if t>=2.45: dentro(c)
 func testigos(r: float) -> bool:
 	for p in gente.lista: if p.vivo and p.n.global_position.distance_to(foco())<r and randf()<.5: return true
 	return false
@@ -263,7 +314,8 @@ func dispara_poli(p: Dictionary, d: float) -> void:
 	var w: Vector3=p.n.arma.global_position; Sonido.suena(self,"disparo",w,0); destello(w); if randf()<clampf(.75-d*.018,.15,.7): (coche.dano(5) if coche and randf()<.6 else hiere(7))
 func hiere(n: float) -> void:
 	if muerto_t>0: return
-	var pa:=minf(escudo,n*.7); escudo-=pa; n-=pa; jug.vida-=n; tiembla=.3; if jug.vida<=0: jug.vida=0; hud.gran="HAS CAÍDO"; muerto_t=1.8
+	var pa:=minf(escudo,n*.7); escudo-=pa; n-=pa; jug.vida-=n; tiembla=.3; if jug.vida<=0 and acto.size(): acaba_acto()
+	if jug.vida<=0: jug.vida=0; hud.gran="HAS CAÍDO"; muerto_t=1.8
 func detener(dt: float) -> void:
 	arresto+=dt*1.5; hud.aviso("¡Te están deteniendo, corre!",.4); if arresto>2.4 and muerto_t<=0: hud.gran="DETENIDO"; muerto_t=1.8
 func revivir() -> void:

@@ -10,7 +10,7 @@ uniform sampler2D foto: source_color, filter_linear_mipmap_anisotropic, repeat_d
 uniform float con_foto=0.;
 varying vec2 fuv;
 varying vec3 wp; varying vec3 wn; varying flat vec2 dat;
-const float ESC[12]={1.25,.55,.4,.3,.45,1.05,.4,.55,.42,.33,.5,.62};
+const float ESC[12]={.58,.55,.4,.3,.45,1.05,.4,.55,.42,.33,.5,.62};
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float dentro(vec2 p,vec4 r){vec2 a=step(r.xy,p)*step(p,r.zw);return a.x*a.y;}
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;wn=NORMAL;dat=UV2;fuv=CUSTOM0.xy;}
